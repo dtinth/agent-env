@@ -1285,8 +1285,11 @@ the session rather than kicking each other off. `scripts/smoke-test.sh` asserts
 this by opening four concurrent RFB connections.
 
 Resolution is fixed for the life of the display: Xvfb has no dynamic RandR
-resizing, so noVNC's client-side scaling is what adapts to your window. For a
-different geometry, change `DESKTOP_RESOLUTION` and recreate the container. The
+resizing, so noVNC's client-side scaling is what adapts to your window. noVNC
+opens with that local scaling on by default (`resize=scale`), so the desktop
+fits the window out of the box; pick a different scaling mode in noVNC's own
+settings panel. For a different geometry, change `DESKTOP_RESOLUTION` and
+recreate the container. The
 display's daemons are yours, so restarting it needs no sudo:
 `pitchfork restart agent-env-desktop/xvfb`, then `agent-env-desktop/session` and
 `agent-env-desktop/x11vnc` (under Selkies, the same names under
