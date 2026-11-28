@@ -5,7 +5,12 @@ summary = "XFCE on a virtual display, over noVNC"
 # noVNC resolves its websocket relative to the page it was loaded from, so it
 # needs no idea of the prefix: the gateway strips it, and the bare path opens
 # the client already connecting.
+#
+# resize=scale is noVNC's local (client-side) scaling: the 1920x1080 framebuffer
+# is scaled to fit the browser window. The display is a fixed-size Xvfb with no
+# RandR, so resize=remote had nothing to resize and left the desktop clipped
+# with scrollbars in a smaller window; scaling it client-side is what fits.
 [http]
 port = 6080
 path = "~env/desktop"
-start = "vnc.html?autoconnect=true&resize=remote"
+start = "vnc.html?autoconnect=true&resize=scale"
