@@ -1049,10 +1049,10 @@ render_caddyfile() {
   local TLS_DOMAIN="${GATEWAY_TLS_DOMAIN:-}"
   if [[ -n "${TLS_DOMAIN}" ]]; then
     install -d -o "${GATEWAY_USER_NAME}" -g "${GATEWAY_GROUP}" /var/lib/agent-env/caddy
-    # Recursively: the gateway account is a --system one, so its uid is
-    # whatever was free when the image was built and can move between images.
-    # The store outlives the image, and a certificate written under the old uid
-    # would otherwise be unreadable ("caching certificate: ... permission denied").
+    # Recursively, on every start. The store outlives the container, and a
+    # file in it that the gateway cannot read (written by root, or restored
+    # from elsewhere) otherwise stops Caddy loading or renewing the
+    # certificate ("caching certificate: ... permission denied") on every boot.
     chown -R "${GATEWAY_USER_NAME}:${GATEWAY_GROUP}" /var/lib/agent-env/caddy
   fi
 
