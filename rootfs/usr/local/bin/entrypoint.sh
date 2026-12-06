@@ -1049,6 +1049,11 @@ render_caddyfile() {
   local TLS_DOMAIN="${GATEWAY_TLS_DOMAIN:-}"
   if [[ -n "${TLS_DOMAIN}" ]]; then
     install -d -o "${GATEWAY_USER_NAME}" -g "${GATEWAY_GROUP}" /var/lib/agent-env/caddy
+    # Recursively: the gateway account is a --system one, so its uid is
+    # whatever was free when the image was built and can move between images.
+    # The store outlives the image, and a certificate written under the old uid
+    # would otherwise be unreadable ("caching certificate: ... permission denied").
+    chown -R "${GATEWAY_USER_NAME}:${GATEWAY_GROUP}" /var/lib/agent-env/caddy
   fi
 
   # Emits the authentication gate for one site block. $1 is the origin that
