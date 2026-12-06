@@ -1048,12 +1048,15 @@ render_caddyfile() {
   # directory is the gateway's to write; the rest of the state volume is not.
   local TLS_DOMAIN="${GATEWAY_TLS_DOMAIN:-}"
   if [[ -n "${TLS_DOMAIN}" ]]; then
-    install -d -o "${GATEWAY_USER_NAME}" -g "${GATEWAY_GROUP}" /var/lib/agent-env/caddy
-    # Recursively, on every start. The store outlives the container, and a
-    # file in it that the gateway cannot read (written by root, or restored
-    # from elsewhere) otherwise stops Caddy loading or renewing the
-    # certificate ("caching certificate: ... permission denied") on every boot.
-    chown -R "${GATEWAY_USER_NAME}:${GATEWAY_GROUP}" /var/lib/agent-env/caddy
+    # The state directory is 0700 root (it holds the SSH host keys), and a
+    # named volume keeps whatever mode it was seeded with. The gateway has to
+    # pass through it to reach its store, so grant search only: it still
+    # cannot list the directory, and ssh/ stays 0700 on its own. Without this
+    # Caddy gets EACCES rather than ENOENT on its first read, so it neither
+    # loads a certificate nor obtains one ("caching certificate: ...
+    # permission denied") and the gateway serves no TLS at all.
+    chmod o+x /var/lib/agent-env
+    install -d -m 0700 -o "${GATEWAY_USER_NAME}" -g "${GATEWAY_GROUP}" /var/lib/agent-env/caddy
   fi
 
   # Emits the authentication gate for one site block. $1 is the origin that
