@@ -1,4 +1,4 @@
-namespace = "agent-env-opencode"
+namespace = "clankerpod-opencode"
 
 # OpenCode and the proxy that adds its login, as one daemon: the password belongs
 # to one server process, so if either half dies both are started again.

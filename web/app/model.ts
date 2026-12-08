@@ -72,7 +72,7 @@ export const DEFAULT_FIELDS = {
   allowedEmails: "",
   allowedEmailDomains: "",
   gatewayUser: "dev",
-  // AGENT_ENV_COMPONENTS, one field per choice. The desktop is one of three.
+  // CLANKERPOD_COMPONENTS, one field per choice. The desktop is one of three.
   desktop: "desktop" as "none" | "desktop" | "desktop-selkies",
   terminal: true,
   fileManager: true,
@@ -169,7 +169,7 @@ function wireguardOf(f: Fields): Wireguard {
   };
 }
 
-/** The components the fields choose, in AGENT_ENV_COMPONENTS order. */
+/** The components the fields choose, in CLANKERPOD_COMPONENTS order. */
 export function componentsOf(f: Fields): Component[] {
   const list: string[] = [];
   if (f.desktop !== "none") list.push(f.desktop);
@@ -460,12 +460,12 @@ export function sectionOf(p: Problem): SectionId | undefined {
  * the visit on this machine. Across visits, importing the .env in use is the
  * way to keep them. Re-rolling clears this.
  */
-const SECRETS_KEY = "agent-env-configurator:secrets";
-const STORAGE_KEY = "agent-env-configurator:answers";
+const SECRETS_KEY = "clankerpod-configurator:secrets";
+const STORAGE_KEY = "clankerpod-configurator:answers";
 // WireGuard keypairs, held the same way and for the same reason as secrets: a
 // peer's key must not change with every keystroke, and the private halves must
 // never reach localStorage, where the answers (and so compose.yaml) are kept.
-const WGKEYS_KEY = "agent-env-configurator:wgkeys";
+const WGKEYS_KEY = "clankerpod-configurator:wgkeys";
 
 function loadSecrets(): Map<string, string> {
   try {
@@ -594,7 +594,7 @@ export function fieldsFromAnswers(a: Partial<Answers>): Partial<Fields> {
 
 /**
  * The answers in what was pasted, or why there are none. An older deployment
- * keeps them in agent-env.setup.json rather than compose.yaml, and that file
+ * keeps them in clankerpod.setup.json rather than compose.yaml, and that file
  * is accepted in the same box, since it is the same thing to the person.
  */
 export function readImport(text: string): { answers: Partial<Answers> | null } | { error: string } {
@@ -629,7 +629,7 @@ export function nextSteps(a: Answers, env: string): string[] {
   if (gatewayTls(a) && a.domain && !isIPv4(a.domain))
     steps.push(`Point an A record for ${a.domain} at the host.`);
   if (a.boundary === "host" && a.publish === "expose")
-    steps.push(`Have the platform route ${a.publicUrl} to port 8080 of the agent-env service.`);
+    steps.push(`Have the platform route ${a.publicUrl} to port 8080 of the clankerpod service.`);
   if (a.boundary === "tailscale")
     steps.push("Put a tagged, reusable Tailscale auth key in .env (TS_AUTHKEY).");
   if (a.boundary === "wireguard") {

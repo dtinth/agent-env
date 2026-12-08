@@ -1,5 +1,5 @@
 /**
- * agent-env deployment generator — answers in, files out.
+ * clankerpod deployment generator — answers in, files out.
  *
  *   import { generate, validate } from "./generate.ts";
  *   const files = generate(answers, { existingEnv });
@@ -13,7 +13,7 @@
  * The deployment is a compose.yaml and a .env and nothing else: sidecar
  * config is inlined in compose.yaml as `configs:` content, so the pair can be
  * pasted into Dockge, Dokploy, or any other tool that takes a compose stack.
- * The answers themselves ride along in compose.yaml under `x-agent-env`, so
+ * The answers themselves ride along in compose.yaml under `x-clankerpod`, so
  * the next run can offer them as defaults; `answersFromCompose` reads them.
  */
 
@@ -26,7 +26,7 @@
 export const VERSION = 3;
 
 /** The environment's name when none is given: the Compose project, and its hostname. */
-export const DEFAULT_NAME = "agent-env";
+export const DEFAULT_NAME = "clankerpod";
 
 /**
  * Whether a .env still lacks the OAuth client secret this sign-in needs: no
@@ -53,7 +53,7 @@ export function clientSecretKey(authMode: AuthMode): string | undefined {
 
 /**
  * The image's built-in components, in the order they are written to
- * AGENT_ENV_COMPONENTS. See docs/components.md.
+ * CLANKERPOD_COMPONENTS. See docs/components.md.
  */
 export const COMPONENTS = [
   "desktop",
@@ -65,7 +65,7 @@ export const COMPONENTS = [
   "smb",
 ] as const;
 export type Component = (typeof COMPONENTS)[number];
-/** What the image runs when AGENT_ENV_COMPONENTS is unset. */
+/** What the image runs when CLANKERPOD_COMPONENTS is unset. */
 export const DEFAULT_COMPONENTS: readonly Component[] = ["desktop", "terminal", "files"];
 /** The two ways to serve the desktop. Both live at /~env/desktop, so one at most. */
 export const DESKTOPS = ["desktop", "desktop-selkies"] as const;
@@ -84,11 +84,11 @@ export function desktopOf(list: readonly string[]): (typeof DESKTOPS)[number] | 
 }
 
 /**
- * Settings the image now refuses to start with, because AGENT_ENV_COMPONENTS
+ * Settings the image now refuses to start with, because CLANKERPOD_COMPONENTS
  * replaced them. Never written, and dropped from an existing .env.
  */
 export const REMOVED_KEYS = [
-  "AGENT_ENV_PRESET",
+  "CLANKERPOD_PRESET",
   "DESKTOP_ENABLE",
   "DESKTOP_BACKEND",
   "TTYD_ENABLE",
@@ -193,7 +193,7 @@ export function migrateAnswers(
     const v = env[k]?.value;
     return v === undefined ? undefined : truthy(v) ? true : falsy(v) ? false : undefined;
   };
-  if (env.AGENT_ENV_PRESET) toggle("opencode", env.AGENT_ENV_PRESET.value.trim() === "opencode");
+  if (env.CLANKERPOD_PRESET) toggle("opencode", env.CLANKERPOD_PRESET.value.trim() === "opencode");
   if (env.DESKTOP_BACKEND) selkies(env.DESKTOP_BACKEND.value.trim() === "selkies");
   if (flag("DESKTOP_ENABLE") === false) {
     list.delete("desktop");
@@ -221,10 +221,18 @@ export function dpiFor(scale: number): number {
   return Math.round((96 * scale) / 100);
 }
 /** The top-level key in compose.yaml that records the answers it was made from. */
-export const ANSWERS_KEY = "x-agent-env";
+export const ANSWERS_KEY = "x-clankerpod";
+
+/**
+ * The key this project used before it was renamed from agent-env to clankerpod.
+ * We never write it, but we still read it so a compose.yaml from the old name
+ * imports cleanly into the configurator — the one place backwards compatibility
+ * is kept across the rename.
+ */
+export const LEGACY_ANSWERS_KEY = "x-agent-env";
 
 /** Where the startup script lands: the image runs what is in provision.d at every start. */
-export const STARTUP_SCRIPT_TARGET = "/etc/agent-env/provision.d/10-startup";
+export const STARTUP_SCRIPT_TARGET = "/etc/clankerpod/provision.d/10-startup";
 
 /** The script as it is written out: Unix line ends, no blank lines around it; "" for none. */
 export function startupScriptBody(a: Pick<Answers, "startupScript">): string {
@@ -238,14 +246,14 @@ export function startupScriptBody(a: Pick<Answers, "startupScript">): string {
  * Where the answers lived before they moved into compose.yaml. Read, never
  * written, so a deployment made by an older version still upgrades.
  */
-export const LEGACY_ANSWERS_FILE = "agent-env.setup.json";
+export const LEGACY_ANSWERS_FILE = "clankerpod.setup.json";
 
 /**
  * How the environment is reached, decomposed into three orthogonal axes.
  *
- * `boundary` is the network-namespace owner: the agent-env container itself
+ * `boundary` is the network-namespace owner: the clankerpod container itself
  * (`host`), or a tunnel sidecar whose namespace it shares (`tailscale` /
- * `wireguard`), in which case agent-env has no ports of its own and the sidecar
+ * `wireguard`), in which case clankerpod has no ports of its own and the sidecar
  * carries the tunnel.
  *
  * `tls` × `publish` is the web ingress, meaningful mainly when `boundary` is
@@ -318,7 +326,7 @@ export interface Answers {
   version: number;
   /**
    * The Compose project name, and the container's hostname outside Tailscale;
-   * absent means agent-env. Two deployments with the same name are one project
+   * absent means clankerpod. Two deployments with the same name are one project
    * to Compose, so the second would take over the first.
    */
   name?: string;
@@ -358,7 +366,7 @@ export interface Answers {
   desktopScale?: number;
   /** Bind the VNC server on every interface (0.0.0.0) instead of loopback. */
   vncListenAll?: boolean;
-  /** Memory limit in GiB for the agent-env container; absent means none. */
+  /** Memory limit in GiB for the clankerpod container; absent means none. */
   memoryGiB?: number;
   /**
    * Swap allowed on top of memoryGiB, in GiB. Absent leaves it to Docker, which
@@ -512,7 +520,7 @@ export const CHECKS: {
   name: (v: string): string | null =>
     /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(v)
       ? null
-      : "lowercase letters, digits and hyphens, like agent-env or work-2",
+      : "lowercase letters, digits and hyphens, like clankerpod or work-2",
   publicUrl(v: string): string | null {
     let u: URL;
     try {
@@ -1021,7 +1029,7 @@ export class InvalidAnswers extends Error {
 // Generation
 // ---------------------------------------------------------------------------
 
-/** Keys belonging to a sidecar service, not to the agent-env container. */
+/** Keys belonging to a sidecar service, not to the clankerpod container. */
 const SIDECAR_KEYS = new Set(["TS_AUTHKEY", "WG_PRIVATE_KEY"]);
 
 /** What the image documents for mosh, and what the client is told to ask for. */
@@ -1144,7 +1152,7 @@ export function renderEnv(
     "GATEWAY_USER",
     "GATEWAY_TLS_DOMAIN",
     "ACME_EMAIL",
-    "AGENT_ENV_COMPONENTS",
+    "CLANKERPOD_COMPONENTS",
     "PRIMARY_PORT",
     "PRIMARY_COMMAND",
     // The image refuses to start with any of these, so an old .env loses them.
@@ -1195,7 +1203,7 @@ export function renderEnv(
   // Always written, even when it is the image's default: the list is the
   // whole answer, and leaving it unset would hand it to whatever a later
   // image's default turns out to be.
-  set("AGENT_ENV_COMPONENTS", sortComponents(a.components).join(","));
+  set("CLANKERPOD_COMPONENTS", sortComponents(a.components).join(","));
   if (desktopOf(a.components)) {
     if (a.desktopSize && a.desktopSize !== DEFAULT_DESKTOP_SIZE) {
       set("DESKTOP_RESOLUTION", `${a.desktopSize}x24`);
@@ -1279,7 +1287,7 @@ export function renderEnv(
 }
 
 /**
- * What the agent-env service passes through by name. Derived from the
+ * What the clankerpod service passes through by name. Derived from the
  * generated .env rather than kept as a second list: compose reads .env only
  * for interpolation, so anything in it but missing here would silently keep
  * the image default, which is a confusing way to lose a setting.
@@ -1321,8 +1329,8 @@ export function renderCompose(a: Answers, env: RenderedEnv): string {
   L.push(`name: ${yamlString(name)}`);
   L.push("");
   L.push("services:");
-  L.push("  agent-env:");
-  L.push("    image: ghcr.io/dtinth/agent-env:latest");
+  L.push("  clankerpod:");
+  L.push("    image: ghcr.io/dtinth/clankerpod:latest");
   L.push("    pull_policy: always");
   L.push("    restart: unless-stopped");
   // Sharing a sidecar's network namespace (Tailscale or WireGuard) means taking
@@ -1361,7 +1369,7 @@ export function renderCompose(a: Answers, env: RenderedEnv): string {
 
   // The network section is three independent choices: who owns the namespace
   // (boundary), how the web port is bound (publish, and whether the gateway owns
-  // TLS), and how SSH is reached. Under a shared namespace the agent-env service
+  // TLS), and how SSH is reached. Under a shared namespace the clankerpod service
   // declares no ports — the sidecar below carries them — so only the host case
   // binds anything here.
   if (a.boundary === "host") {
@@ -1401,7 +1409,7 @@ export function renderCompose(a: Answers, env: RenderedEnv): string {
       for (const e of expose) L.push(`      ${e}`);
     }
   } else {
-    // A tunnel sidecar owns the namespace; agent-env shares it and declares no
+    // A tunnel sidecar owns the namespace; clankerpod shares it and declares no
     // ports. The sidecar below publishes the tunnel's own port, the web (for a
     // WireGuard public domain) and the SSH host port when one is asked for.
     const net = a.boundary === "tailscale" ? "tailscale" : "wireguard";
@@ -1456,7 +1464,7 @@ export function renderCompose(a: Answers, env: RenderedEnv): string {
   const script = startupScriptBody(a);
   if (script) {
     L.push("    # The startup script: run as dev, in a login shell, on every start");
-    L.push("    # and before any component. `agent-env logs provision` shows what it");
+    L.push("    # and before any component. `clankerpod logs provision` shows what it");
     L.push("    # did. It is written from the answers at the end of this file, so");
     L.push("    # change it with the configurator rather than here.");
     L.push("    configs:");
@@ -1481,7 +1489,7 @@ export function renderCompose(a: Answers, env: RenderedEnv): string {
     L.push("      - home:/home/dev");
   }
   L.push("      # Keeps the generated SSH host keys across image updates.");
-  L.push("      - agent-env-state:/var/lib/agent-env");
+  L.push("      - clankerpod-state:/var/lib/clankerpod");
   L.push("");
 
   if (a.boundary === "tailscale") {
@@ -1595,7 +1603,7 @@ export function renderCompose(a: Answers, env: RenderedEnv): string {
   L.push("volumes:");
   if (a.workspace.kind !== "path") L.push("  workspace:");
   if (a.home?.kind !== "path") L.push("  home:");
-  L.push("  agent-env-state:");
+  L.push("  clankerpod-state:");
   if (a.boundary === "tailscale") L.push("  ts-state:");
   L.push("");
   L.push("# The answers this file was made from, so the next run can offer them");
@@ -1619,7 +1627,9 @@ function answersLine(a: Answers): string {
  * has none — one from before they moved here, or one written by hand.
  */
 export function answersFromCompose(text: string): Partial<Answers> | null {
-  const m = new RegExp(`^${ANSWERS_KEY}:[ \\t]*(\\{.*\\})[ \\t]*$`, "m").exec(text);
+  const m =
+    new RegExp(`^${ANSWERS_KEY}:[ \\t]*(\\{.*\\})[ \\t]*$`, "m").exec(text) ??
+    new RegExp(`^${LEGACY_ANSWERS_KEY}:[ \\t]*(\\{.*\\})[ \\t]*$`, "m").exec(text);
   if (!m) return null;
   try {
     const v: unknown = JSON.parse(m[1].replace(/\$\$/g, "$"));

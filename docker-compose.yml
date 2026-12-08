@@ -1,12 +1,12 @@
 services:
-  agent-env:
+  clankerpod:
     build:
       context: .
       args:
         # Pin these for reproducible builds.
         OPENCODE_VERSION: beta
-    image: agent-env:latest
-    container_name: agent-env
+    image: clankerpod:latest
+    container_name: clankerpod
     restart: unless-stopped
     # Docker keeps every line of output forever unless told otherwise.
     logging:
@@ -36,7 +36,7 @@ services:
       - home:/home/dev
       # Keeps the generated SSH host keys across image updates. Without it,
       # clients see a changed-host-key warning every time you recreate.
-      - agent-env-state:/var/lib/agent-env
+      - clankerpod-state:/var/lib/clankerpod
 
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/~env/healthz"]
@@ -48,4 +48,4 @@ services:
 volumes:
   workspace:
   home:
-  agent-env-state:
+  clankerpod-state:

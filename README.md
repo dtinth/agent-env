@@ -1,13 +1,13 @@
-# agent-env
+# clankerpod
 
-[![docker](https://github.com/dtinth/agent-env/actions/workflows/docker.yml/badge.svg)](https://github.com/dtinth/agent-env/actions/workflows/docker.yml)
+[![docker](https://github.com/dtinth/clankerpod/actions/workflows/docker.yml/badge.svg)](https://github.com/dtinth/clankerpod/actions/workflows/docker.yml)
 
 A Docker image that turns an agent workstation into a hosted, sign-in-protected
 service: a desktop, a terminal, a file manager, SSH, a browser. Each of those is
 a [component](docs/components.md) you can turn on or off; add the `opencode` one
 to run [OpenCode](https://opencode.ai) as its agent, or bring your own.
 
-![The agent-env desktop over noVNC](desktop.png)
+![The clankerpod desktop over noVNC](desktop.png)
 
 Behind one sign-in (Google, GitHub or basic auth) you get:
 
@@ -18,44 +18,44 @@ Behind one sign-in (Google, GitHub or basic auth) you get:
 
 ## Quick start
 
-Set it up in the browser at [dtinth.github.io/agent-env](https://dtinth.github.io/agent-env/),
+Set it up in the browser at [dtinth.github.io/clankerpod](https://dtinth.github.io/clankerpod/),
 or in a terminal (Node 22.18+, nothing else to install):
 
 ```bash
-git clone https://github.com/dtinth/agent-env && cd agent-env
-node setup.ts --out ~/agent-env-deploy
+git clone https://github.com/dtinth/clankerpod && cd clankerpod
+node setup.ts --out ~/clankerpod-deploy
 ```
 
 Either way you get a `compose.yaml` and `.env` for the image on GHCR
-(`ghcr.io/dtinth/agent-env`, amd64 and arm64). Run it again later to upgrade;
+(`ghcr.io/dtinth/clankerpod`, amd64 and arm64). Run it again later to upgrade;
 your answers and secrets are kept.
 
 Or try it locally with basic auth:
 
 ```bash
-docker run -d --name agent-env --shm-size=2g \
+docker run -d --name clankerpod --shm-size=2g \
   -p 127.0.0.1:8080:8080 -p 127.0.0.1:2222:22 \
   -e AUTH_MODE=basic \
   -e PUBLIC_URL=http://localhost:8080 \
-  -e AGENT_ENV_COMPONENTS=opencode,desktop,terminal,files \
-  -v agent-env-workspace:/workspace -v agent-env-home:/home/dev \
-  -v agent-env-state:/var/lib/agent-env \
-  ghcr.io/dtinth/agent-env
+  -e CLANKERPOD_COMPONENTS=opencode,desktop,terminal,files \
+  -v clankerpod-workspace:/workspace -v clankerpod-home:/home/dev \
+  -v clankerpod-state:/var/lib/clankerpod \
+  ghcr.io/dtinth/clankerpod
 ```
 
 The ports are bound to this machine only. A password is generated and printed
-by `docker logs agent-env`; sign in at <http://localhost:8080> as `dev` with it.
+by `docker logs clankerpod`; sign in at <http://localhost:8080> as `dev` with it.
 <http://localhost:8080/~env/> lists everything the environment serves.
 
 ## Things to know
 
 - **Everything behind the gate is root-capable** (`dev` has passwordless sudo). Use a
   sign-in allow list, and give each person their own container.
-- **Mount `/workspace`, `/home/dev` and `/var/lib/agent-env`.** Without them,
+- **Mount `/workspace`, `/home/dev` and `/var/lib/clankerpod`.** Without them,
   recreating the container loses your code, the agent's setup and the SSH host keys.
 - **Everything is configured with environment variables**; [`.env.example`](.env.example)
   lists them all, annotated. Any variable also accepts a `<NAME>_FILE` form for secrets.
-- **`AGENT_ENV_COMPONENTS` picks what runs.** Unset, it is `desktop,terminal,files`;
+- **`CLANKERPOD_COMPONENTS` picks what runs.** Unset, it is `desktop,terminal,files`;
   setting it replaces that list. [docs/components.md](docs/components.md) lists the
   built-in components and shows how to write and install your own.
 - **Only ports 8080 (web) and 22 (SSH) listen externally**, plus 445 with the `smb`

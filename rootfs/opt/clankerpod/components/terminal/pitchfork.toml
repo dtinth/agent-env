@@ -1,0 +1,6 @@
+namespace = "clankerpod-terminal"
+
+[daemons.ttyd]
+run = "/opt/clankerpod/bin/run-ttyd"
+retry = true
+ready_port = 7681

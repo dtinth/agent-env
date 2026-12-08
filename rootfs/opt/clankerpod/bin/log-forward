@@ -11,7 +11,7 @@
 # changes: the new daemons' output so far first, then everyone's from then on.
 set -uo pipefail
 
-user="$(sed -n 's/^USER_NAME=//p' /run/agent-env/env 2>/dev/null | head -1)"
+user="$(sed -n 's/^USER_NAME=//p' /run/clankerpod/env 2>/dev/null | head -1)"
 user="${user:-dev}"
 uid="$(id -u "${user}")"
 user_state="/run/user/${uid}/pitchfork"

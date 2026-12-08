@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * agent-env setup — generate a compose.yaml and .env for this workstation.
+ * clankerpod setup — generate a compose.yaml and .env for this workstation.
  *
- *   deno run -A https://raw.githubusercontent.com/dtinth/agent-env/main/setup.ts
+ *   deno run -A https://raw.githubusercontent.com/dtinth/clankerpod/main/setup.ts
  *
  * Deliberately dependency-free: it is meant to be run straight from a URL,
  * before anything has been cloned or pulled, so it should not need an import
@@ -290,7 +290,7 @@ function wgPublicFor(privBase64: string): string | null {
 // ---------------------------------------------------------------------------
 
 async function collect(prev: Partial<Answers>): Promise<Answers> {
-  note(C.b("\nagent-env setup"));
+  note(C.b("\nclankerpod setup"));
   note(
     C.dim("A hosted agent workstation: a desktop, a terminal, SSH, and an agent if you want one."),
   );
@@ -700,7 +700,7 @@ async function collect(prev: Partial<Answers>): Promise<Answers> {
     gatewayUser = await ask("gatewayUser", "Username", prev.gatewayUser ?? "dev");
   }
 
-  // 3. What runs. One list, AGENT_ENV_COMPONENTS, asked about a piece at a
+  // 3. What runs. One list, CLANKERPOD_COMPONENTS, asked about a piece at a
   //    time; each piece defaults to what was running before.
   const components = await chooseComponents(prev.components, boundary);
   const desktop = desktopOf(components);
@@ -1010,7 +1010,7 @@ async function collect(prev: Partial<Answers>): Promise<Answers> {
 }
 
 /**
- * AGENT_ENV_COMPONENTS, a question per component. An answers file gives the
+ * CLANKERPOD_COMPONENTS, a question per component. An answers file gives the
  * list as `components`, or in version 1's terms (`preset`, `desktopBackend`,
  * `rootlessDocker`), which still mean what they did.
  */
@@ -1269,7 +1269,7 @@ async function main() {
     step(`Point an A record for ${answers.domain} at this host, before first start.`);
   }
   if (answers.boundary === "host" && answers.publish === "expose") {
-    step(`Have the platform route ${answers.publicUrl} to port 8080 of the agent-env service.`);
+    step(`Have the platform route ${answers.publicUrl} to port 8080 of the clankerpod service.`);
   }
   if (answers.boundary === "tailscale") {
     step("Put a tagged, reusable auth key in .env (TS_AUTHKEY).");
@@ -1292,7 +1292,7 @@ async function main() {
     step(`Open TCP port ${answers.sshPort ?? 2222} to this host, for SSH beside the tunnel.`);
   }
   note(`  ${"docker compose up -d"}`);
-  note(`  ${"docker compose exec agent-env agent-env urls"}`);
+  note(`  ${"docker compose exec clankerpod clankerpod urls"}`);
   note();
   note(`Reachable at ${C.b(answers.publicUrl)}`);
   if (answers.sshPort) {

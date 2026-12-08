@@ -1,9 +1,9 @@
-# agent-env — a deployment example using the published image.
+# clankerpod — a deployment example using the published image.
 #
 #   cp compose.example.yaml compose.yaml
 #   $EDITOR .env                  # values for the keys listed below
 #   docker compose up -d
-#   docker compose exec agent-env agent-env urls
+#   docker compose exec clankerpod clankerpod urls
 #
 # To build from this repository instead of pulling, use docker-compose.yml.
 #
@@ -18,13 +18,13 @@
 # network — the usual shape when an ingress controller or reverse proxy sits in
 # front. See the end of this file for publishing them directly instead.
 
-name: agent-env
+name: clankerpod
 
 services:
-  agent-env:
-    image: ghcr.io/dtinth/agent-env:latest
+  clankerpod:
+    image: ghcr.io/dtinth/clankerpod:latest
     # Pin the digest for reproducible deploys:
-    # image: ghcr.io/dtinth/agent-env@sha256:...
+    # image: ghcr.io/dtinth/clankerpod@sha256:...
     pull_policy: always
     restart: unless-stopped
     # Docker keeps every line of output forever unless told otherwise.
@@ -68,7 +68,7 @@ services:
       # The built-in components to run, e.g. "opencode,terminal,files".
       # Unset means desktop,terminal,files. Without opencode, / goes to
       # whatever is on PRIMARY_PORT (or runs PRIMARY_COMMAND there).
-      - AGENT_ENV_COMPONENTS
+      - CLANKERPOD_COMPONENTS
       - PRIMARY_COMMAND
       - PRIMARY_PORT
 
@@ -103,7 +103,7 @@ services:
     # Chromium needs more than the default 64 MB of /dev/shm.
     shm_size: "2gb"
 
-    # Uncomment, and add docker to AGENT_ENV_COMPONENTS, to let the dev user
+    # Uncomment, and add docker to CLANKERPOD_COMPONENTS, to let the dev user
     # run their own rootless Docker engine — a database, a queue, anything the
     # agent wants a container for. Each line is load-bearing; the entrypoint
     # names any that are missing and leaves the daemon down.
@@ -128,7 +128,7 @@ services:
       - home:/home/dev
       # Keeps the generated SSH host keys across image updates. Without it,
       # clients see a changed-host-key warning every time you recreate.
-      - agent-env-state:/var/lib/agent-env
+      - clankerpod-state:/var/lib/clankerpod
       # To work on a host directory instead of the volume, mount it here and
       # set PUID/PGID to match its owner:
       # - /srv/code:/workspace
@@ -139,7 +139,7 @@ services:
 volumes:
   workspace:
   home:
-  agent-env-state:
+  clankerpod-state:
 # ---------------------------------------------------------------------------
 # Reaching it without an ingress controller
 #
