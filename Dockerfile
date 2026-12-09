@@ -54,8 +54,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
       xfce4-settings thunar mousepad \
       # web vnc
       novnc websockify \
-      # fonts
-      fonts-noto-core fonts-noto-color-emoji fonts-dejavu-core \
+      # fonts — Liberation is the desktop's default family (see /etc/fonts/local.conf)
+      fonts-liberation fonts-noto-core fonts-noto-color-emoji fonts-dejavu-core \
       # browser on the desktop, and for whatever browser tool you install
       chromium chromium-sandbox \
       # rootless docker: subuid mapping, its network and storage helpers.

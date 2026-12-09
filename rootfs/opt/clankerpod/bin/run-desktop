@@ -21,8 +21,41 @@ xrdb -merge /etc/X11/Xresources 2>/dev/null || true
 # with the X resource that Chromium and plain X clients read.
 dpi="${DESKTOP_DPI:-96}"
 echo "Xft.dpi: ${dpi}" | xrdb -merge 2>/dev/null || true
+
+# A plain solid-colour desktop, no wallpaper. DESKTOP_BG_COLOR is #RGB or
+# #RRGGBB; xfdesktop wants the colour as RGBA doubles, so convert here.
+bg="${DESKTOP_BG_COLOR:-#333333}"
+if [[ "${bg}" =~ ^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$ ]]; then
+  bg="#${BASH_REMATCH[1]}${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[3]}"
+fi
+if [[ ! "${bg}" =~ ^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$ ]]; then
+  echo "invalid DESKTOP_BG_COLOR '${bg}' — expected #RGB or #RRGGBB; using #333333" >&2
+  bg="#333333"
+  [[ "${bg}" =~ ^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$ ]]
+fi
+br=$(awk -v n="$((16#${BASH_REMATCH[1]}))" 'BEGIN{printf "%.6f", n/255}')
+bgc=$(awk -v n="$((16#${BASH_REMATCH[2]}))" 'BEGIN{printf "%.6f", n/255}')
+bb=$(awk -v n="$((16#${BASH_REMATCH[3]}))" 'BEGIN{printf "%.6f", n/255}')
+
 exec dbus-launch --exit-with-session sh -c '
   xfconf-query -c xsettings -p /Xft/DPI -n -t int -s "$1" 2>/dev/null || true
   # Cursor and icons are in pixels, not points, so they follow the scale too.
   xfconf-query -c xsettings -p /Gtk/CursorThemeSize -n -t int -s "$(( 24 * $1 / 96 ))" 2>/dev/null || true
-  exec xfce4-session' sh "${dpi}"
+
+  # One backdrop for every workspace, a solid colour and no image. xfdesktop
+  # keys the backdrop by monitor name, so set it for each connected output; the
+  # values land in xfconfd before xfdesktop starts and reads them.
+  xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-mode -n -t bool -s true 2>/dev/null || true
+  xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-number -n -t int -s 0 2>/dev/null || true
+  mons=$(xrandr --query 2>/dev/null | awk "/ connected/{print \$1}")
+  [ -n "${mons}" ] || mons=screen
+  for mon in ${mons}; do
+    base="/backdrop/screen0/monitor${mon}/workspace0"
+    xfconf-query -c xfce4-desktop -p "${base}/image-style" -n -t int -s 0 2>/dev/null || true
+    xfconf-query -c xfce4-desktop -p "${base}/color-style" -n -t int -s 0 2>/dev/null || true
+    xfconf-query -c xfce4-desktop -p "${base}/rgba1" \
+      -n -t double -t double -t double -t double \
+      -s "$2" -s "$3" -s "$4" -s 1.0 2>/dev/null || true
+  done
+
+  exec xfce4-session' sh "${dpi}" "${br}" "${bgc}" "${bb}"
