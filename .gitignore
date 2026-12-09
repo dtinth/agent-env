@@ -10,3 +10,4 @@
 # The web configurator's toolchain and build output.
 node_modules/
 /dist/
+.vitest/
