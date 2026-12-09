@@ -1286,7 +1286,10 @@ or `#RRGGBB`, default `#333333`) sets it, applied as the xfdesktop backdrop for
 every connected monitor. Fonts default to Liberation: `/etc/fonts/local.conf`
 aliases the generic `sans-serif` / `serif` / `monospace` families to Liberation
 Sans / Serif / Mono, so XFCE's "Sans", the terminal's "Monospace" and Chromium's
-defaults all resolve to one metric-compatible set.
+defaults all resolve to one metric-compatible set. For Thai, `sans-serif` falls
+through to **Noto Looped Thai** (the looped `ตัวอักษรมีหัว` style, more legible
+for body text) rather than the loopless Noto Sans Thai — Latin stays Liberation,
+only Thai codepoints take the looped font.
 
 **Several people can watch and use the same desktop at once.** x11vnc runs with
 `-shared -forever`, and websockify forks a process per browser, so viewers join
