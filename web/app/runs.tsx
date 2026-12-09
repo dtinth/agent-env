@@ -365,11 +365,11 @@ function ScriptDetail({ c }: { c: Configurator }) {
       <Head title="Startup script" />
       <p class="r-lede">
         Runs as <code>dev</code> before any component starts, every time the container starts, so
-        make it safe to repeat. What it did is in <code>agent-env logs provision</code>.
+        make it safe to repeat. What it did is in <code>clankerpod logs provision</code>.
       </p>
       <p class="hint">
         Components of your own go in here too: get the folder onto the disk (a{" "}
-        <code>git clone</code>, say) and run <code>agent-env component install</code> on it.
+        <code>git clone</code>, say) and run <code>clankerpod component install</code> on it.
       </p>
       <label class="field">
         <span class="label">
@@ -383,7 +383,7 @@ function ScriptDetail({ c }: { c: Configurator }) {
             "# e.g. dotfiles, global tools, your own components\n" +
             "mise use -g ripgrep\n" +
             "[ -d ~/src/my-component ] || git clone https://github.com/me/my-component ~/src/my-component\n" +
-            "agent-env component install ~/src/my-component"
+            "clankerpod component install ~/src/my-component"
           }
           value={c.fields.startupScript}
           onInput={(e) => c.set("startupScript", e.currentTarget.value)}

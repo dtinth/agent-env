@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# agent-env entrypoint: validate configuration, render the gateway and daemon
+# clankerpod entrypoint: validate configuration, render the gateway and daemon
 # definitions, then hand over to pitchfork as PID 1.
 set -euo pipefail
 
-log()  { printf '\033[1;34m[agent-env]\033[0m %s\n' "$*" >&2; }
-warn() { printf '\033[1;33m[agent-env] WARN\033[0m %s\n' "$*" >&2; }
-die()  { printf '\033[1;31m[agent-env] ERROR\033[0m %s\n' "$*" >&2; exit 1; }
+log()  { printf '\033[1;34m[clankerpod]\033[0m %s\n' "$*" >&2; }
+warn() { printf '\033[1;33m[clankerpod] WARN\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[clankerpod] ERROR\033[0m %s\n' "$*" >&2; exit 1; }
 
 USER_NAME="${USER_NAME:-dev}"
 USER_HOME="/home/${USER_NAME}"
@@ -13,12 +13,12 @@ USER_HOME="/home/${USER_NAME}"
 # shared, read-only installs. See the mise section below.
 export MISE_DATA_DIR="${USER_HOME}/.local/share/mise"
 export MISE_SHARED_INSTALL_DIRS=/opt/mise/installs
-# ~/.agent-env/bin holds the components' commands, so it comes first everywhere.
-export PATH="${USER_HOME}/.agent-env/bin:${MISE_DATA_DIR}/shims:/opt/mise/shims:${PATH}"
+# ~/.clankerpod/bin holds the components' commands, so it comes first everywhere.
+export PATH="${USER_HOME}/.clankerpod/bin:${MISE_DATA_DIR}/shims:/opt/mise/shims:${PATH}"
 # Unprivileged account for caddy and oauth2-proxy.
 GATEWAY_USER_NAME="${GATEWAY_USER_NAME:-gateway}"
 GATEWAY_GROUP="${GATEWAY_GROUP:-gateway}"
-RUN_DIR=/run/agent-env
+RUN_DIR=/run/clankerpod
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -66,8 +66,8 @@ is_true() {
   esac
 }
 
-# /run/agent-env/env is read by programs that cannot reasonably reimplement
-# is_true — the healthcheck, the `agent-env` helper, the test suite. Publishing
+# /run/clankerpod/env is read by programs that cannot reasonably reimplement
+# is_true — the healthcheck, the `clankerpod` helper, the test suite. Publishing
 # the raw value silently desynchronises them from what the entrypoint actually
 # decided: a flag of 1 starts a service while a reader comparing against "true"
 # concludes it is off and stops probing it.
@@ -114,24 +114,24 @@ PUBLIC_URL="${PUBLIC_URL:-http://localhost:${GATEWAY_PORT}}"
 PUBLIC_URL="${PUBLIC_URL%/}"
 
 # Components decide what this environment runs: the desktop, the terminal,
-# OpenCode, anything else. Each is a folder with an agent-env-component.toml; the
-# built-in ones are in /opt/agent-env/components and chosen here, and the user's
-# own, in ~/.agent-env/components, are on while present. agent-env-components
+# OpenCode, anything else. Each is a folder with an clankerpod-component.toml; the
+# built-in ones are in /opt/clankerpod/components and chosen here, and the user's
+# own, in ~/.clankerpod/components, are on while present. clankerpod-components
 # turns the enabled set into routes, the index, environment and links; see
 # docs/components.md.
-COMPONENTS_TOOL=/opt/agent-env/bin/agent-env-components
+COMPONENTS_TOOL=/opt/clankerpod/bin/clankerpod-components
 DEFAULT_COMPONENTS="desktop,terminal,files"
 
-# These were replaced by AGENT_ENV_COMPONENTS. Silently ignoring one would turn
+# These were replaced by CLANKERPOD_COMPONENTS. Silently ignoring one would turn
 # off something the operator asked for (OpenCode, say), so refuse to start and
 # say what to write instead.
 removed=()
 suggest="${DEFAULT_COMPONENTS}"
-for v in AGENT_ENV_PRESET DESKTOP_ENABLE DESKTOP_BACKEND TTYD_ENABLE DUFS_ENABLE DOCKER_ROOTLESS_ENABLE; do
+for v in CLANKERPOD_PRESET DESKTOP_ENABLE DESKTOP_BACKEND TTYD_ENABLE DUFS_ENABLE DOCKER_ROOTLESS_ENABLE; do
   [[ -n "${!v+x}" ]] || continue
   removed+=("${v}=${!v}")
   case "${v}" in
-    AGENT_ENV_PRESET) [[ "${!v,,}" == opencode ]] && suggest="opencode,${suggest}" ;;
+    CLANKERPOD_PRESET) [[ "${!v,,}" == opencode ]] && suggest="opencode,${suggest}" ;;
     DESKTOP_ENABLE) is_true "${!v}" || suggest="$(sed -E 's/(^|,)desktop(-selkies)?(,|$)/\1/; s/,,/,/; s/^,|,$//g' <<<"${suggest}")" ;;
     DESKTOP_BACKEND) [[ "${!v,,}" == selkies ]] && suggest="${suggest/desktop/desktop-selkies}" ;;
     TTYD_ENABLE) is_true "${!v}" || suggest="$(sed -E 's/(^|,)terminal(,|$)/\1/; s/,,/,/; s/^,|,$//g' <<<"${suggest}")" ;;
@@ -140,21 +140,21 @@ for v in AGENT_ENV_PRESET DESKTOP_ENABLE DESKTOP_BACKEND TTYD_ENABLE DUFS_ENABLE
   esac
 done
 if (( ${#removed[@]} )); then
-  if [[ -n "${AGENT_ENV_COMPONENTS+x}" ]]; then
-    die "remove ${removed[*]} from the configuration: AGENT_ENV_COMPONENTS replaces them"
+  if [[ -n "${CLANKERPOD_COMPONENTS+x}" ]]; then
+    die "remove ${removed[*]} from the configuration: CLANKERPOD_COMPONENTS replaces them"
   fi
-  die "${removed[*]}: these settings were replaced by AGENT_ENV_COMPONENTS.
-       Remove them and set:  AGENT_ENV_COMPONENTS=${suggest}"
+  die "${removed[*]}: these settings were replaced by CLANKERPOD_COMPONENTS.
+       Remove them and set:  CLANKERPOD_COMPONENTS=${suggest}"
 fi
 
 # Unset means the defaults; set but empty means none at all. Normalised to a
 # plain comma list, each name once, in the order given.
-AGENT_ENV_COMPONENTS="${AGENT_ENV_COMPONENTS-${DEFAULT_COMPONENTS}}"
-AGENT_ENV_COMPONENTS="$(tr -d '[:space:]' <<<"${AGENT_ENV_COMPONENTS,,}" \
+CLANKERPOD_COMPONENTS="${CLANKERPOD_COMPONENTS-${DEFAULT_COMPONENTS}}"
+CLANKERPOD_COMPONENTS="$(tr -d '[:space:]' <<<"${CLANKERPOD_COMPONENTS,,}" \
   | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)"
-has_component() { [[ ",${AGENT_ENV_COMPONENTS}," == *",$1,"* ]]; }
+has_component() { [[ ",${CLANKERPOD_COMPONENTS}," == *",$1,"* ]]; }
 drop_component() {
-  AGENT_ENV_COMPONENTS="$(tr ',' '\n' <<<"${AGENT_ENV_COMPONENTS}" | grep -vx "$1" | paste -sd, - || true)"
+  CLANKERPOD_COMPONENTS="$(tr ',' '\n' <<<"${CLANKERPOD_COMPONENTS}" | grep -vx "$1" | paste -sd, - || true)"
 }
 DESKTOP_ENABLE=false
 if has_component desktop || has_component desktop-selkies; then DESKTOP_ENABLE=true; fi
@@ -171,7 +171,7 @@ if [[ -n "${PRIMARY_COMMAND}" ]] && ! is_true "${USER_SUPERVISOR_ENABLE:-true}";
   warn "USER_SUPERVISOR_ENABLE is off, so nothing starts PRIMARY_COMMAND; run it yourself on PRIMARY_PORT"
   PRIMARY_COMMAND=""
 fi
-if [[ -n "${AGENT_ENV_COMPONENTS}" ]] && ! is_true "${USER_SUPERVISOR_ENABLE:-true}"; then
+if [[ -n "${CLANKERPOD_COMPONENTS}" ]] && ! is_true "${USER_SUPERVISOR_ENABLE:-true}"; then
   warn "USER_SUPERVISOR_ENABLE is off, so no component's daemons will start"
 fi
 
@@ -197,7 +197,7 @@ DESKTOP_RESOLUTION="${DESKTOP_RESOLUTION:-1920x1080x24}"
 DESKTOP_DISPLAY="${DESKTOP_DISPLAY:-:1}"
 
 TTYD_WRITABLE="${TTYD_WRITABLE:-true}"
-# Where the built-in components live, as their agent-env-component.toml says.
+# Where the built-in components live, as their clankerpod-component.toml says.
 # ttyd, dufs and Selkies are told their own prefix so their UIs work under one;
 # noVNC is not, because the gateway strips the prefix before proxying to it.
 TTYD_PATH="${ENV_PREFIX}/terminal"
@@ -230,7 +230,7 @@ DOCKER_ROOTLESS_DATA_ROOT="${DOCKER_ROOTLESS_DATA_ROOT:-${USER_HOME}/.local/shar
 DOCKER_ROOTLESS_HOST="unix://${XDG_RUNTIME_DIR:-/run/user/${USER_UID:-1000}}/docker.sock"
 
 # Generated identity that must outlive the container: SSH host keys today.
-AGENT_ENV_STATE_DIR="${AGENT_ENV_STATE_DIR:-/var/lib/agent-env}"
+CLANKERPOD_STATE_DIR="${CLANKERPOD_STATE_DIR:-/var/lib/clankerpod}"
 # The X display's access cookie. Without it, every local account — including
 # the shell-less `gateway` one that fronts the internet — can drive the desktop
 # and inject keystrokes into the dev user's terminal.
@@ -243,7 +243,7 @@ OAUTH2_PROXY_PORT="${OAUTH2_PROXY_PORT:-4180}"
 # root-only file there is fatal for an unprivileged supervisor — leaving that
 # path empty is what lets the dev user run a nested supervisor of their own.
 export PITCHFORK_STATE_DIR=/var/lib/pitchfork
-export PITCHFORK_CONFIG_DIR=/opt/agent-env/pitchfork
+export PITCHFORK_CONFIG_DIR=/opt/clankerpod/pitchfork
 
 mkdir -p "${RUN_DIR}" "${PITCHFORK_CONFIG_DIR}" "${PITCHFORK_STATE_DIR}"
 chmod 755 "${RUN_DIR}"
@@ -279,9 +279,9 @@ chmod 700 "${XDG_RUNTIME_DIR}"
 # installs into it is still there after the container is recreated. Docker seeds
 # a *named* volume from the image, but a bind mount arrives empty — so copy in
 # anything missing, without touching what is already there.
-if [[ -d /opt/agent-env/skel ]]; then
+if [[ -d /opt/clankerpod/skel ]]; then
   shopt -s dotglob nullglob
-  for src in /opt/agent-env/skel/*; do
+  for src in /opt/clankerpod/skel/*; do
     dst="${USER_HOME}/$(basename "${src}")"
     [[ -e "${dst}" ]] && continue
     cp -a "${src}" "${dst}" 2>/dev/null || true
@@ -332,7 +332,7 @@ chown -R "${PUID}:${PGID}" /etc/mise 2>/dev/null || true
 if ! mountpoint -q "${USER_HOME}" 2>/dev/null; then
   warn "${USER_HOME} is not a mount, so installed tools, dotfiles and provider"
   warn "logins are lost when this container is recreated on a new image."
-  warn "Mount a volume there to keep them:  -v agent-env-home:${USER_HOME}"
+  warn "Mount a volume there to keep them:  -v clankerpod-home:${USER_HOME}"
 fi
 
 # The OpenCode server is the thing you are here to use, not part of the
@@ -356,7 +356,7 @@ if [[ ! -e "${user_pf_config}" ]]; then
 #   pitchfork tui                a dashboard in the terminal
 #
 # These are separate from the container's system services — run
-# `agent-env status` for those. Daemons with boot_start = true come up when the
+# `clankerpod status` for those. Daemons with boot_start = true come up when the
 # container does.
 #
 # Add yours above the managed block at the end of this file. Project daemons are
@@ -482,7 +482,7 @@ fi
 # and kept in the home volume, so a device that saved it keeps working. Written
 # here, before anything renders, because the /~env/ index shows it.
 if has_component smb; then
-  smb_state="${USER_HOME}/.local/state/agent-env"
+  smb_state="${USER_HOME}/.local/state/clankerpod"
   install -d -m 700 -o "${PUID}" -g "${PGID}" "${smb_state}"
   if [[ -n "${SMB_PASSWORD:-}" ]]; then
     printf '%s' "${SMB_PASSWORD}" > "${smb_state}/smb-password"
@@ -516,14 +516,14 @@ pf_retention="line_retention = ${LOG_RETENTION_LINES}
 time_retention = \"${LOG_RETENTION_DAYS}d\"
 "
 
-pf_begin="# >>> agent-env managed — rewritten on every start, edits here are lost >>>"
-pf_end="# <<< agent-env managed <<<"
+pf_begin="# >>> clankerpod managed — rewritten on every start, edits here are lost >>>"
+pf_end="# <<< clankerpod managed <<<"
 pf_block="${RUN_DIR}/primary-daemon.toml"
 pf_primary=""
 if [[ -n "${PRIMARY_COMMAND}" ]]; then
   pf_primary="
 [daemons.primary]
-run = \"/opt/agent-env/bin/run-primary\"
+run = \"/opt/clankerpod/bin/run-primary\"
 dir = \"${WORKSPACE_DIR}\"
 ready_port = { port = ${PRIMARY_PORT}, timeout = \"120s\" }
 retry = true
@@ -563,7 +563,7 @@ MERGE
 
 chown -R "${PUID}:${PGID}" "$(dirname "${user_pf_config}")"
 
-# What run-primary runs for PRIMARY_COMMAND. Not in the env file below: `agent-env`
+# What run-primary runs for PRIMARY_COMMAND. Not in the env file below: `clankerpod`
 # sources that as shell, and a command line is the one value that must not be.
 if [[ -n "${PRIMARY_COMMAND}" ]]; then
   printf '%s' "${PRIMARY_COMMAND}" > "${RUN_DIR}/primary-command"
@@ -572,7 +572,7 @@ else
   rm -f "${RUN_DIR}/primary-command"
 fi
 
-# Make the runtime configuration discoverable to shells and to `agent-env`.
+# Make the runtime configuration discoverable to shells and to `clankerpod`.
 {
   echo "GATEWAY_PORT=${GATEWAY_PORT}"
   echo "PUBLIC_URL=${PUBLIC_URL}"
@@ -592,7 +592,7 @@ fi
   echo "USER_SUPERVISOR_ENABLE=$(canon "${USER_SUPERVISOR_ENABLE}")"
   # The built-in components actually enabled: what was asked for, less any the
   # checks above turned off.
-  echo "AGENT_ENV_COMPONENTS=${AGENT_ENV_COMPONENTS}"
+  echo "CLANKERPOD_COMPONENTS=${CLANKERPOD_COMPONENTS}"
   echo "PRIMARY_COMMAND_SET=$([[ -n "${PRIMARY_COMMAND}" ]] && echo true || echo false)"
   echo "PRIMARY_PORT=${PRIMARY_PORT}"
   echo "WORKSPACE_DIR=${WORKSPACE_DIR}"
@@ -605,13 +605,13 @@ fi
   echo "DOCKER_ROOTLESS_ENABLE=$(canon "${DOCKER_ROOTLESS_ENABLE}")"
 } > "${RUN_DIR}/env"
 
-cat > /etc/profile.d/99-agent-env.sh <<EOF
+cat > /etc/profile.d/99-clankerpod.sh <<EOF
 export PRIMARY_PORT='${PRIMARY_PORT}'
 # Components' commands. Debian's /etc/profile resets PATH for login shells, so
 # put it back here, ahead of everything, as /etc/environment has it.
 case ":\${PATH}:" in
-  *":${USER_HOME}/.agent-env/bin:"*) ;;
-  *) export PATH="${USER_HOME}/.agent-env/bin:\${PATH}" ;;
+  *":${USER_HOME}/.clankerpod/bin:"*) ;;
+  *) export PATH="${USER_HOME}/.clankerpod/bin:\${PATH}" ;;
 esac
 export DISPLAY='${DESKTOP_DISPLAY}'
 export XAUTHORITY='${XAUTHORITY_FILE}'
@@ -620,9 +620,9 @@ EOF
 if is_true "${DOCKER_ROOTLESS_ENABLE}"; then
   # Point the CLI at the user's own daemon. Without this `docker` looks for
   # /var/run/docker.sock, which is root's and is not there.
-  echo "export DOCKER_HOST='${DOCKER_ROOTLESS_HOST}'" >> /etc/profile.d/99-agent-env.sh
+  echo "export DOCKER_HOST='${DOCKER_ROOTLESS_HOST}'" >> /etc/profile.d/99-clankerpod.sh
 fi
-chmod 644 /etc/profile.d/99-agent-env.sh
+chmod 644 /etc/profile.d/99-clankerpod.sh
 
 # /etc/profile is only read by login shells, and Debian's ~/.bashrc bails out
 # early when non-interactive — so `ssh host <command>` would see none of this.
@@ -631,9 +631,9 @@ chmod 644 /etc/profile.d/99-agent-env.sh
 # for everything the entrypoint starts; an SSH session is given its environment
 # by PAM instead, and without them it lands in the C locale. Keep this file free
 # of comments — pam_env reads it as bare KEY=VALUE lines. This is the base:
-# agent-env-components appends each component's [env] to it as /etc/environment.
+# clankerpod-components appends each component's [env] to it as /etc/environment.
 cat > "${RUN_DIR}/environment.base" <<EOF
-PATH=${USER_HOME}/.agent-env/bin:${MISE_DATA_DIR}/shims:/opt/mise/shims:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
+PATH=${USER_HOME}/.clankerpod/bin:${MISE_DATA_DIR}/shims:/opt/mise/shims:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
 LANG=C.UTF-8
 LC_ALL=C.UTF-8
 MISE_DATA_DIR=${MISE_DATA_DIR}
@@ -655,7 +655,7 @@ chmod 644 "${RUN_DIR}/environment.base"
 cat > /etc/profile.d/20-pitchfork.sh <<EOF
 if [ "\$(id -u)" = 0 ]; then
   export PITCHFORK_STATE_DIR=/var/lib/pitchfork
-  export PITCHFORK_CONFIG_DIR=/opt/agent-env/pitchfork
+  export PITCHFORK_CONFIG_DIR=/opt/clankerpod/pitchfork
 else
   # Your own supervisor. Its config is on the home volume; its runtime state is
   # not, so that recreating the container cannot resurrect stale PIDs.
@@ -704,14 +704,14 @@ fi
 setup_ssh() {
   # Host keys live outside the image so that pulling a new one does not change
   # this deployment's identity, and so that no two deployments share a key.
-  local key_dir="${AGENT_ENV_STATE_DIR}/ssh"
+  local key_dir="${CLANKERPOD_STATE_DIR}/ssh"
   install -d -m 0700 -o root -g root "${key_dir}"
 
   local generated=0 type key
   for type in ed25519 rsa; do
     key="${key_dir}/ssh_host_${type}_key"
     if [[ ! -s "${key}" ]]; then
-      ssh-keygen -q -t "${type}" -f "${key}" -N '' -C "agent-env host key" </dev/null
+      ssh-keygen -q -t "${type}" -f "${key}" -N '' -C "clankerpod host key" </dev/null
       generated=1
     fi
   done
@@ -720,10 +720,10 @@ setup_ssh() {
 
   if (( generated )); then
     log "generated SSH host keys in ${key_dir}"
-    if ! mountpoint -q "${AGENT_ENV_STATE_DIR}" 2>/dev/null; then
-      warn "${AGENT_ENV_STATE_DIR} is not a mount, so these host keys die with this"
+    if ! mountpoint -q "${CLANKERPOD_STATE_DIR}" 2>/dev/null; then
+      warn "${CLANKERPOD_STATE_DIR} is not a mount, so these host keys die with this"
       warn "container and clients will see a changed-key warning after any update."
-      warn "Mount a volume there to keep them:  -v agent-env-state:${AGENT_ENV_STATE_DIR}"
+      warn "Mount a volume there to keep them:  -v clankerpod-state:${CLANKERPOD_STATE_DIR}"
     fi
   else
     log "reusing the SSH host keys in ${key_dir}"
@@ -747,7 +747,7 @@ setup_ssh() {
     warn "SSH password authentication is enabled for user '${USER_NAME}'"
   fi
 
-  cat > /etc/ssh/sshd_config.d/00-agent-env.conf <<EOF
+  cat > /etc/ssh/sshd_config.d/00-clankerpod.conf <<EOF
 Port ${SSH_PORT}
 HostKey ${key_dir}/ssh_host_ed25519_key
 HostKey ${key_dir}/ssh_host_rsa_key
@@ -837,7 +837,7 @@ case "${AUTH_MODE,,}" in
     cookie_secret="${OAUTH2_PROXY_COOKIE_SECRET:-}"
     if [[ -z "${cookie_secret}" ]]; then
       # Reused across restarts so existing sessions survive.
-      secret_dir="${USER_HOME}/.local/state/agent-env"
+      secret_dir="${USER_HOME}/.local/state/clankerpod"
       secret_file="${secret_dir}/cookie-secret"
       install -d -m 700 -o "${PUID}" -g "${PGID}" "${secret_dir}"
       if [[ -s "${secret_file}" ]]; then
@@ -1031,7 +1031,7 @@ esac
 # Caddyfile
 # ---------------------------------------------------------------------------
 # The environment's own index at /${ENV_PREFIX}/, and the routes to each
-# component, are written by agent-env-components from the same enabled set, so
+# component, are written by clankerpod-components from the same enabled set, so
 # the index can only ever list what is actually routed. They are imported below.
 
 render_caddyfile() {
@@ -1048,7 +1048,7 @@ render_caddyfile() {
   # directory is the gateway's to write; the rest of the state volume is not.
   local TLS_DOMAIN="${GATEWAY_TLS_DOMAIN:-}"
   if [[ -n "${TLS_DOMAIN}" ]]; then
-    install -d -o "${GATEWAY_USER_NAME}" -g "${GATEWAY_GROUP}" /var/lib/agent-env/caddy
+    install -d -o "${GATEWAY_USER_NAME}" -g "${GATEWAY_GROUP}" /var/lib/clankerpod/caddy
   fi
 
   # Emits the authentication gate for one site block. $1 is the origin that
@@ -1102,7 +1102,7 @@ EOF
       # Automatic HTTPS stays on so Caddy provisions and renews the certificate;
       # the ACME account email and the persistent store go alongside it.
       [[ -n "${ACME_EMAIL:-}" ]] && printf '\temail %s\n' "${ACME_EMAIL}"
-      printf '\tstorage file_system {\n\t\troot /var/lib/agent-env/caddy\n\t}\n'
+      printf '\tstorage file_system {\n\t\troot /var/lib/clankerpod/caddy\n\t}\n'
     else
       # A proxy in front terminates TLS, or there is none; either way the
       # listener is plain HTTP, so keep Caddy from trying to certify it.
@@ -1143,12 +1143,12 @@ EOF
 			# The environment's index: what is running and where to find it.
 			redir /${ENV_PREFIX} /${ENV_PREFIX}/
 			handle /${ENV_PREFIX}/ {
-				root * /opt/agent-env/web
+				root * /opt/clankerpod/web
 				rewrite * /index.html
 				file_server
 			}
 
-			# Each component's own route, from its agent-env-component.toml.
+			# Each component's own route, from its clankerpod-component.toml.
 			# Rewritten whenever a component is installed, and reloaded live.
 			import ${RUN_DIR}/caddy/routes.caddy
 EOF
@@ -1278,8 +1278,8 @@ mise_user() {
 }
 
 # What to install was linked into ~/.config/mise/conf.d by the reconcile above:
-# the tools every environment gets (mise.d, as agent-env--<name>.toml), and each
-# enabled component's mise.toml (as agent-env-<name>.toml). Those links are the
+# the tools every environment gets (mise.d, as clankerpod--<name>.toml), and each
+# enabled component's mise.toml (as clankerpod-<name>.toml). Those links are the
 # image's, not yours, and are rewritten every start, so disabling a component
 # stops its tools being kept current. To pin a version, declare the tool in
 # ~/.config/mise/config.toml, which takes precedence over anything in conf.d.
@@ -1414,7 +1414,7 @@ EOF
     # The desktop itself is the user's (the desktop component's daemons), but
     # the system bus it talks to has to be root's.
     if is_true "${DESKTOP_ENABLE}"; then
-      emit_daemon dbus "/opt/agent-env/bin/run-dbus" \
+      emit_daemon dbus "/opt/clankerpod/bin/run-dbus" \
         'retry = true' \
         'ready_cmd = "test -S /run/dbus/system_bus_socket"'
     fi
@@ -1423,7 +1423,7 @@ EOF
     # the primary service lives in another supervisor entirely.
     local caddy_deps=''
     case "${AUTH_MODE,,}" in google|github)
-      emit_daemon oauth2-proxy "/opt/agent-env/bin/run-oauth2-proxy" \
+      emit_daemon oauth2-proxy "/opt/clankerpod/bin/run-oauth2-proxy" \
         "user = \"${GATEWAY_USER_NAME}\"" \
         'retry = true' \
         "ready_http = { url = \"http://127.0.0.1:${OAUTH2_PROXY_PORT}/ping\", timeout = \"60s\" }"
@@ -1445,7 +1445,7 @@ EOF
       # and run the scripts all over again.
       [[ "${PROVISION_TIMEOUT:-900}" =~ ^[0-9]+$ ]] \
         || die "PROVISION_TIMEOUT=${PROVISION_TIMEOUT} must be a whole number of seconds"
-      local scripts=(/etc/agent-env/provision.d/*) n_scripts=0 script
+      local scripts=(/etc/clankerpod/provision.d/*) n_scripts=0 script
       for script in "${scripts[@]}"; do [[ -f "${script}" ]] && n_scripts=$((n_scripts + 1)); done
       local user_sup_wait=$(( 900 + n_scripts * ${PROVISION_TIMEOUT:-900} ))
       local user_sup_ready="ready_cmd = { run = \"true\", timeout = \"5s\" }"
@@ -1457,7 +1457,7 @@ EOF
       # not be able to reconfigure oauth2-proxy or Caddy.
       local comp_env
       comp_env="$("${COMPONENTS_TOOL}" env-toml)"
-      emit_daemon user-supervisor "/opt/agent-env/bin/run-user-supervisor" \
+      emit_daemon user-supervisor "/opt/clankerpod/bin/run-user-supervisor" \
         "user = \"${USER_NAME}\"" \
         "dir = \"${WORKSPACE_DIR}\"" \
         'retry = true' \
@@ -1468,7 +1468,7 @@ EOF
     # pitchfork captures each daemon's output into its own log store rather than
     # the container's stdout. This forwards both supervisors' to PID 1's stdout
     # so `docker logs` and the container log driver still see everything.
-    emit_daemon zz-log-forward "/opt/agent-env/bin/log-forward" \
+    emit_daemon zz-log-forward "/opt/clankerpod/bin/log-forward" \
       'retry = true'
   } > "${f}"
 
@@ -1480,7 +1480,7 @@ render_pitchfork
 
 # SQLite never hands deleted pages back, so pruning alone leaves logs.db at its
 # peak size. Make the store shrink as it is pruned, before pitchfork opens it.
-/opt/agent-env/bin/compact-pf-logs "${PITCHFORK_STATE_DIR}/logs" \
+/opt/clankerpod/bin/compact-pf-logs "${PITCHFORK_STATE_DIR}/logs" \
   || warn "could not compact the pitchfork log store; its disk use is unbounded"
 
 # ---------------------------------------------------------------------------

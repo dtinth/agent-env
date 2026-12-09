@@ -5,7 +5,7 @@ import { defineConfig } from "vite-plus";
 // plain Node with nothing installed — so nothing here may be needed by it.
 export default defineConfig({
   root: "web",
-  // Relative, so the same build works at /agent-env/ on Pages, on a fork, or
+  // Relative, so the same build works at /clankerpod/ on Pages, on a fork, or
   // opened from any other path.
   base: "./",
   build: {

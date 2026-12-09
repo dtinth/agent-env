@@ -61,7 +61,7 @@ function inlineConfig(compose: string, name: string): string {
 }
 
 function tmp(): string {
-  return mkdtempSync(join(tmpdir(), "agent-env-setup-"));
+  return mkdtempSync(join(tmpdir(), "clankerpod-setup-"));
 }
 
 /**
@@ -106,7 +106,7 @@ function envOf(dir: string): Record<string, string> {
 const WITH_OPENCODE = ["desktop", "terminal", "files", "opencode"];
 const NO_AGENT = ["desktop", "terminal", "files"];
 const REMOVED_KEYS = [
-  "AGENT_ENV_PRESET",
+  "CLANKERPOD_PRESET",
   "DESKTOP_ENABLE",
   "DESKTOP_BACKEND",
   "TTYD_ENABLE",
@@ -212,7 +212,7 @@ test("every emitted key is documented in .env.example", () => {
     run(answers, dir);
     const keys = [
       ...[...readText(`${dir}/.env`).matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]),
-      // The settings in compose.yaml, AGENT_ENV_COMPONENTS among them.
+      // The settings in compose.yaml, CLANKERPOD_COMPONENTS among them.
       ...Object.keys(settingsOf(dir)),
     ];
     for (const k of keys) {
@@ -231,7 +231,7 @@ test("the components are written out, and the settings they replaced are not", (
     const dir = tmp();
     assertEquals(run(answers, dir).code, 0);
     const env = envOf(dir);
-    assertEquals(env.AGENT_ENV_COMPONENTS, answers.components.join(","));
+    assertEquals(env.CLANKERPOD_COMPONENTS, answers.components.join(","));
     for (const k of REMOVED_KEYS) assert(!(k in env), `${k} written`);
   }
 });
@@ -239,7 +239,7 @@ test("the components are written out, and the settings they replaced are not", (
 test("an answers file can give the components as a comma-separated string", () => {
   const dir = tmp();
   assertEquals(run({ ...LOCAL, components: " files , terminal" }, dir).code, 0);
-  assertEquals(envOf(dir).AGENT_ENV_COMPONENTS, "terminal,files");
+  assertEquals(envOf(dir).CLANKERPOD_COMPONENTS, "terminal,files");
 });
 
 test("an unknown component is refused by name", () => {
@@ -263,12 +263,12 @@ test("the SMB share works in every mode, and is never published", () => {
     const dir = tmp();
     const r = run({ ...answers, components: ["files", "smb"] }, dir);
     assertEquals(r.code, 0, `${answers.boundary} refused smb: ${r.stdout}`);
-    assertEquals(envOf(dir).AGENT_ENV_COMPONENTS, "files,smb");
+    assertEquals(envOf(dir).CLANKERPOD_COMPONENTS, "files,smb");
     assert(!readText(`${dir}/compose.yaml`).includes("445"), `${answers.boundary} published SMB`);
   }
   const dir = tmp();
   assertEquals(run({ ...TS, components: ["files", "smb"] }, dir).code, 0);
-  assertEquals(envOf(dir).AGENT_ENV_COMPONENTS, "files,smb");
+  assertEquals(envOf(dir).CLANKERPOD_COMPONENTS, "files,smb");
   assert(!readText(`${dir}/compose.yaml`).includes("445"), "published SMB");
   assert(!("SMB_PASSWORD" in envOf(dir)), "SMB_PASSWORD is the container's to generate");
 });
@@ -280,16 +280,16 @@ test("a deployment from before components keeps what it was running", () => {
   const { components: _, ...v1 } = LOCAL;
   writeText(
     `${dir}/compose.yaml`,
-    `services: {}\nx-agent-env: ${JSON.stringify({ ...v1, version: 1, preset: "opencode", desktopBackend: "selkies", rootlessDocker: true })}\n`,
+    `services: {}\nx-clankerpod: ${JSON.stringify({ ...v1, version: 1, preset: "opencode", desktopBackend: "selkies", rootlessDocker: true })}\n`,
   );
   writeText(
     `${dir}/.env`,
-    "GATEWAY_PASSWORD=kept\nTTYD_ENABLE=false\nDOCKER_ROOTLESS_ENABLE=true\nAGENT_ENV_PRESET=opencode\n",
+    "GATEWAY_PASSWORD=kept\nTTYD_ENABLE=false\nDOCKER_ROOTLESS_ENABLE=true\nCLANKERPOD_PRESET=opencode\n",
   );
   // Nothing about components in the answers: the previous deployment decides.
   assertEquals(run(v1, dir, ["--force"]).code, 0);
   const env = envOf(dir);
-  assertEquals(env.AGENT_ENV_COMPONENTS, "desktop-selkies,files,opencode,docker");
+  assertEquals(env.CLANKERPOD_COMPONENTS, "desktop-selkies,files,opencode,docker");
   assertEquals(env.GATEWAY_PASSWORD, "kept");
   for (const k of REMOVED_KEYS) assert(!(k in env), `${k} kept`);
   assertStringIncludes(readText(`${dir}/compose.yaml`), "SYS_ADMIN");
@@ -302,7 +302,7 @@ test("an answers file in version 1's terms still means what it did", () => {
     run({ ...v1, preset: "opencode", desktopBackend: "selkies", rootlessDocker: true }, dir).code,
     0,
   );
-  assertEquals(envOf(dir).AGENT_ENV_COMPONENTS, "desktop-selkies,terminal,files,opencode,docker");
+  assertEquals(envOf(dir).CLANKERPOD_COMPONENTS, "desktop-selkies,terminal,files,opencode,docker");
   // Giving both shapes at once leaves it unclear which was meant.
   const both = tmp();
   assertEquals(run({ ...LOCAL, preset: "opencode" }, both).code, 2);
@@ -426,7 +426,7 @@ test("the rootless-Docker flags are all present, or none are", () => {
   ]) {
     assertStringIncludes(onCompose, flag);
   }
-  assertEquals(envOf(on).AGENT_ENV_COMPONENTS, "desktop,terminal,files,opencode,docker");
+  assertEquals(envOf(on).CLANKERPOD_COMPONENTS, "desktop,terminal,files,opencode,docker");
 });
 
 test("mode decides the network shape", () => {
@@ -454,17 +454,17 @@ test("mode decides the network shape", () => {
   // Sharing the sidecar's namespace means this service cannot declare ports.
   const t = readText(`${ts}/compose.yaml`);
   assertStringIncludes(t, "network_mode: service:tailscale");
-  const agentBlock = t.slice(t.indexOf("agent-env:"), t.indexOf("tailscale:"));
+  const agentBlock = t.slice(t.indexOf("clankerpod:"), t.indexOf("tailscale:"));
   assert(!/^\s+ports:/m.test(agentBlock), "ports declared alongside network_mode");
 });
 
 test("the name is the project and the hostname, and tells deployments apart", () => {
-  // Unnamed, it is agent-env, as every deployment was before it could be named.
+  // Unnamed, it is clankerpod, as every deployment was before it could be named.
   const plain = tmp();
   run(LOCAL, plain);
   const p = readText(`${plain}/compose.yaml`);
-  assertMatch(p, /^name: "agent-env"$/m);
-  assertMatch(p, /^ {4}hostname: "agent-env"$/m);
+  assertMatch(p, /^name: "clankerpod"$/m);
+  assertMatch(p, /^ {4}hostname: "clankerpod"$/m);
 
   // A second deployment on the host is its own project, so it gets its own
   // containers and volumes instead of taking over the first's.
@@ -493,7 +493,7 @@ test("the name is the project and the hostname, and tells deployments apart", ()
   run({ ...TS, name: "work-2" }, ts);
   const t = readText(`${ts}/compose.yaml`);
   assertMatch(t, /^name: "work-2"$/m);
-  const agentBlock = t.slice(t.indexOf("agent-env:"), t.indexOf("tailscale:"));
+  const agentBlock = t.slice(t.indexOf("clankerpod:"), t.indexOf("tailscale:"));
   assert(!/^\s+hostname:/m.test(agentBlock), "hostname declared alongside network_mode");
 
   // Both a project name and a hostname have to accept it.
@@ -659,7 +659,7 @@ test("a non-boolean answer cannot enable a privileged feature", () => {
   const { components: _, ...v1 } = LOCAL;
   const off = tmp();
   assertEquals(run({ ...v1, rootlessDocker: "false" }, off).code, 0);
-  assert(!envOf(off).AGENT_ENV_COMPONENTS.includes("docker"));
+  assert(!envOf(off).CLANKERPOD_COMPONENTS.includes("docker"));
   assert(
     !readText(`${off}/compose.yaml`).includes("SYS_ADMIN"),
     'the string "false" still widened the sandbox',
@@ -831,8 +831,8 @@ test("wireguard mode: a sidecar owns the netns and client configs are generated"
   const compose = readText(`${dir}/compose.yaml`);
   // Mirrors tailscale: the container shares the sidecar's netns, no ports here.
   assertStringIncludes(compose, "network_mode: service:wireguard");
-  const agentBlock = compose.slice(compose.indexOf("agent-env:"), compose.indexOf("wireguard:"));
-  assert(!/^\s+ports:/m.test(agentBlock), "agent-env published ports under wireguard");
+  const agentBlock = compose.slice(compose.indexOf("clankerpod:"), compose.indexOf("wireguard:"));
+  assert(!/^\s+ports:/m.test(agentBlock), "clankerpod published ports under wireguard");
   // Only the one UDP port peers dial is published, on the sidecar.
   assertStringIncludes(compose, '- "51820:51820/udp"');
   // The server key is a secret: referenced in the inlined config, kept out of
@@ -872,12 +872,12 @@ test("wireguard mode: a public domain adds TLS on the sidecar beside the tunnel"
   // The web address is the public domain over TLS, and the gateway certifies it.
   assertEquals(settingsOf(dir).PUBLIC_URL, "https://box.example.com");
   assertEquals(settingsOf(dir).GATEWAY_TLS_DOMAIN, "box.example.com");
-  // The sidecar publishes 80 and 443 beside its UDP port; agent-env still none.
+  // The sidecar publishes 80 and 443 beside its UDP port; clankerpod still none.
   const sidecar = compose.slice(compose.indexOf("wireguard:"));
   assertStringIncludes(sidecar, '- "80:80"');
   assertStringIncludes(sidecar, '- "443:443"');
-  const agentBlock = compose.slice(compose.indexOf("agent-env:"), compose.indexOf("wireguard:"));
-  assert(!/^\s+ports:/m.test(agentBlock), "agent-env published ports under wireguard");
+  const agentBlock = compose.slice(compose.indexOf("clankerpod:"), compose.indexOf("wireguard:"));
+  assert(!/^\s+ports:/m.test(agentBlock), "clankerpod published ports under wireguard");
   // Still a tunnel: the UDP port is published and the server key is minted.
   assertStringIncludes(compose, '- "51820:51820/udp"');
   assertMatch(envOf(dir).WG_PRIVATE_KEY, /^[A-Za-z0-9+/]{43}=$/);
@@ -1176,7 +1176,7 @@ test("the wizard takes a desktop size, scale and backend from an answers file", 
   const compose = readText(`${dir}/compose.yaml`);
   assertStringIncludes(compose, "DESKTOP_RESOLUTION=2560x1440x24");
   assertStringIncludes(compose, "DESKTOP_DPI=144");
-  assertStringIncludes(compose, "AGENT_ENV_COMPONENTS=desktop-selkies,terminal");
+  assertStringIncludes(compose, "CLANKERPOD_COMPONENTS=desktop-selkies,terminal");
 });
 
 test("the wizard takes VNC_LISTEN_ALL from an answers file, for the noVNC desktop", () => {
@@ -1194,25 +1194,25 @@ test("the wizard takes VNC_LISTEN_ALL from an answers file, for the noVNC deskto
 });
 
 test("answers from before they moved into compose.yaml are still offered", () => {
-  // A deployment made by an older version has agent-env.setup.json beside it
-  // and no x-agent-env key. Its answers must still come back as defaults.
+  // A deployment made by an older version has clankerpod.setup.json beside it
+  // and no x-clankerpod key. Its answers must still come back as defaults.
   const dir = tmp();
   const vanilla = { ...LOCAL, components: NO_AGENT, primaryPort: 3000 };
   writeText(
-    `${dir}/agent-env.setup.json`,
+    `${dir}/clankerpod.setup.json`,
     JSON.stringify({ ...vanilla, primaryCommand: "node app.js" }),
   );
   const r = run(vanilla, dir);
   assertEquals(r.code, 0);
   assertEquals(envOf(dir).PRIMARY_COMMAND, "node app.js");
-  assertStringIncludes(r.stdout, "agent-env.setup.json is left over");
+  assertStringIncludes(r.stdout, "clankerpod.setup.json is left over");
   // From here on compose.yaml is where they come from.
   assertStringIncludes(readText(`${dir}/compose.yaml`), '"primaryCommand":"node app.js"');
 });
 
 test("the startup script is kept from last time, and cleared only when asked", () => {
   const dir = tmp();
-  const script = 'agent-env component install ~/src/mine # in "$HOME"';
+  const script = 'clankerpod component install ~/src/mine # in "$HOME"';
   assertEquals(run({ ...LOCAL, startupScript: script }, dir).code, 0);
   assertEquals(inlineConfig(readText(`${dir}/compose.yaml`), "startup-script").trimEnd(), script);
   // Not asked at a prompt, so a run that does not mention it keeps it.

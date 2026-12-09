@@ -30,4 +30,4 @@ unset _mise_shims
 # /etc/bash.bashrc sources it for exactly that reason. Both run before ~/.bashrc,
 # so neither survives a dotfile that assigns PATH rather than prepending to it,
 # which is the dotfile's prerogative.
-[ -r /etc/agent-env/mise-activate.sh ] && . /etc/agent-env/mise-activate.sh
+[ -r /etc/clankerpod/mise-activate.sh ] && . /etc/clankerpod/mise-activate.sh

@@ -2,7 +2,7 @@
 # Small operator helper for the running container.
 set -euo pipefail
 
-COMPONENTS_TOOL=/opt/agent-env/bin/agent-env-components
+COMPONENTS_TOOL=/opt/clankerpod/bin/clankerpod-components
 
 # Components are the user's: installing one runs as them (the tool sudos for
 # the parts that need root), and so does reading what is installed.
@@ -13,10 +13,10 @@ case "${1:-}" in
 esac
 case "${1:-}:${2:-}" in
   logs:provision)
-    user="$(sed -n 's/^USER_NAME=//p' /run/agent-env/env 2>/dev/null | head -1)"
-    log="/home/${user:-dev}/.local/state/agent-env/provision.log"
+    user="$(sed -n 's/^USER_NAME=//p' /run/clankerpod/env 2>/dev/null | head -1)"
+    log="/home/${user:-dev}/.local/state/clankerpod/provision.log"
     if [[ -s "${log}" ]]; then exec cat "${log}"; fi
-    echo "no provision scripts ran at the last start (none in /etc/agent-env/provision.d)"
+    echo "no provision scripts ran at the last start (none in /etc/clankerpod/provision.d)"
     exit 0
     ;;
 esac
@@ -26,14 +26,14 @@ esac
 # the sudo re-exec below, which would only land in the wrong supervisor.
 case "${1:-}:${2:-}" in
   logs:primary|restart:primary|start:primary|stop:primary)
-    user="$(sed -n 's/^USER_NAME=//p' /run/agent-env/env 2>/dev/null | head -1)"
+    user="$(sed -n 's/^USER_NAME=//p' /run/clankerpod/env 2>/dev/null | head -1)"
     user="${user:-dev}"
     pf_args=("$1")
     [[ "$1" == logs ]] && pf_args+=(--follow)
     pf_args+=(primary)
     if [[ "$(id -un)" == "${user}" ]]; then exec pitchfork "${pf_args[@]}"; fi
     if [[ "$(id -u)" -eq 0 ]]; then exec runuser -l "${user}" -c "pitchfork ${pf_args[*]}"; fi
-    echo "agent-env $1 primary must run as ${user} or root." >&2
+    echo "clankerpod $1 primary must run as ${user} or root." >&2
     exit 1
     ;;
 esac
@@ -47,9 +47,9 @@ case "${1:-help}" in
       if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
         exec sudo -n "$0" "$@"
       fi
-      echo "agent-env $1 manages the container's system services and needs root." >&2
+      echo "clankerpod $1 manages the container's system services and needs root." >&2
       echo "Run it with sudo, or from a root shell (docker exec ...)." >&2
-      echo "For your own daemons, use \`pitchfork\` (see: agent-env mine)." >&2
+      echo "For your own daemons, use \`pitchfork\` (see: clankerpod mine)." >&2
       exit 1
     fi
     # Root must not read the operator's project pitchfork.toml: its lockfile in
@@ -61,30 +61,30 @@ case "${1:-help}" in
 esac
 
 export PITCHFORK_STATE_DIR=/var/lib/pitchfork
-export PITCHFORK_CONFIG_DIR=/opt/agent-env/pitchfork
+export PITCHFORK_CONFIG_DIR=/opt/clankerpod/pitchfork
 
-RUN_ENV=/run/agent-env/env
+RUN_ENV=/run/clankerpod/env
 # shellcheck disable=SC1090
 [[ -r "${RUN_ENV}" ]] && . "${RUN_ENV}"
 
 usage() {
   cat <<EOF
-agent-env — manage this workstation
+clankerpod — manage this workstation
 
-  agent-env component ...       Install, list and remove components
-                                (agent-env component help)
-  agent-env status              Show the state of every service
-  agent-env urls                Print the URLs this container serves
-  agent-env logs [service]      Follow logs (all services, or one)
-  agent-env logs provision      What the startup scripts did at the last start
-  agent-env restart <service>   Restart one service (e.g. primary, caddy)
-  agent-env start <service>     Start one service
-  agent-env stop <service>      Stop one service
-  agent-env top                 pitchfork's interactive dashboard
-  agent-env config              Show the rendered gateway configuration
-  agent-env daemons             Show the rendered daemon definitions
-  agent-env mine                List *your* daemons, not the system's
-  agent-env x-cookie            Print the X cookie, to drive the display remotely
+  clankerpod component ...       Install, list and remove components
+                                (clankerpod component help)
+  clankerpod status              Show the state of every service
+  clankerpod urls                Print the URLs this container serves
+  clankerpod logs [service]      Follow logs (all services, or one)
+  clankerpod logs provision      What the startup scripts did at the last start
+  clankerpod restart <service>   Restart one service (e.g. primary, caddy)
+  clankerpod start <service>     Start one service
+  clankerpod stop <service>      Stop one service
+  clankerpod top                 pitchfork's interactive dashboard
+  clankerpod config              Show the rendered gateway configuration
+  clankerpod daemons             Show the rendered daemon definitions
+  clankerpod mine                List *your* daemons, not the system's
+  clankerpod x-cookie            Print the X cookie, to drive the display remotely
 
 The system services above belong to the root supervisor (these commands sudo
 into it for you). Your own daemons, the components' among them, live in a
@@ -121,7 +121,7 @@ case "${1:-help}" in
     exec pitchfork logs --follow
     ;;
   restart|start|stop)
-    [[ -n "${2:-}" ]] || { echo "usage: agent-env $1 <service>" >&2; exit 1; }
+    [[ -n "${2:-}" ]] || { echo "usage: clankerpod $1 <service>" >&2; exit 1; }
     exec pitchfork "$1" "$2"
     ;;
   top)

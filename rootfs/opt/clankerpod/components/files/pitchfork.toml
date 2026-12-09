@@ -1,0 +1,6 @@
+namespace = "clankerpod-files"
+
+[daemons.dufs]
+run = "/opt/clankerpod/bin/run-dufs"
+retry = true
+ready_port = 5000
