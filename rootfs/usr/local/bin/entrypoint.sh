@@ -296,7 +296,6 @@ mkdir -p "${WORKSPACE_DIR}" \
          "${USER_HOME}/.ssh" \
          "${USER_HOME}/.config/opencode" \
          "${USER_HOME}/.local/share/opencode" \
-         "${USER_HOME}/.local/share/agent-browser" \
          "${USER_HOME}/.local/state" \
          "${USER_HOME}/.local/bin" \
          "${USER_HOME}/.cache"
@@ -313,7 +312,7 @@ mkdir -p "${USER_HOME}/.local/state/mise" "${USER_HOME}/.cache/mise"
 # Reconciling ownership of a large mounted workspace can be slow, so it is
 # opt-out via CHOWN_WORKSPACE=false.
 chown "${PUID}:${PGID}" "${USER_HOME}" || true
-for d in .ssh .config .local .cache .agent-browser Desktop; do
+for d in .ssh .config .local .cache Desktop; do
   [[ -e "${USER_HOME}/${d}" ]] && chown -R "${PUID}:${PGID}" "${USER_HOME}/${d}" || true
 done
 if is_true "${CHOWN_WORKSPACE:-true}"; then

@@ -817,27 +817,28 @@ with open("/etc/mise/mise.lock", "rb") as fh:
   fi
   fi
 
-  head_ "agent-browser"
+  head_ "Chromium"
 
-  cfg=$(docker exec -u dev "${CONTAINER}" cat /home/dev/.agent-browser/config.json 2>/dev/null)
-  grep -q '"headed": true' <<<"${cfg}" \
-    && ok "headed is a user-level default in ~/.agent-browser/config.json" \
-    || bad "headed default missing from agent-browser config: ${cfg}"
+  # Chromium stays in the image — the desktop browser, and the engine for
+  # whatever browser-automation tool the user installs — but nothing is wired
+  # to it by default.
+  assert "chromium is installed" docker exec "${CONTAINER}" sh -c "command -v chromium"
+  cb=$(docker exec -u dev "${CONTAINER}" bash -lc 'echo "${CHROME_BIN:-unset}"')
+  [[ "${cb}" == /usr/bin/chromium ]] \
+    && ok "CHROME_BIN points at the system Chromium" \
+    || bad "CHROME_BIN is '${cb}', not /usr/bin/chromium"
 
-  # A default, not an override: env vars sit above project configs, so they
-  # must not be pre-set for us.
-  envset=$(docker exec -u dev "${CONTAINER}" bash -lc 'echo "${AGENT_BROWSER_HEADED:-unset}"')
-  [[ "${envset}" == "unset" ]] && ok "AGENT_BROWSER_HEADED not forced in the environment" \
-                               || bad "AGENT_BROWSER_HEADED is pre-set to '${envset}'"
-
-  # And prove it: a plain `open` must launch a visible browser, not a headless one.
-  docker exec -u dev "${CONTAINER}" bash -lc \
-    'agent-browser close --all >/dev/null 2>&1; agent-browser open about:blank >/dev/null 2>&1' || true
-  chrome_args=$(docker exec "${CONTAINER}" ps -eo args= | grep -m1 "[c]hromium" || true)
-  if [[ -n "${chrome_args}" ]] && ! grep -q -- "--headless" <<<"${chrome_args}"; then
-    ok "plain \`agent-browser open\` launched a headed Chromium"
+  # agent-browser is no longer shipped: no auto-install, no seeded config. A
+  # user who wants it (or OpenCode Browse, Playwright, …) installs it themselves.
+  if docker exec -u dev "${CONTAINER}" bash -lc 'command -v agent-browser' >/dev/null 2>&1; then
+    bad "agent-browser is on PATH but should not be installed by default"
   else
-    bad "Chromium did not launch headed (args: ${chrome_args:-none})"
+    ok "agent-browser is not installed by default"
+  fi
+  if docker exec -u dev "${CONTAINER}" test -e /home/dev/.agent-browser/config.json; then
+    bad "~/.agent-browser/config.json is still seeded"
+  else
+    ok "no ~/.agent-browser config is seeded"
   fi
 
   for tool in fastfetch btop ncdu; do

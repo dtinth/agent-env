@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Virtual X display that backs both the desktop and headed agent-browser runs.
+# Virtual X display that backs both the desktop and any headed Chromium.
 #
 # Geometry comes from the environment: either DESKTOP_RESOLUTION (WxH or WxHxD)
 # or the individual DESKTOP_WIDTH / DESKTOP_HEIGHT / DESKTOP_DEPTH.

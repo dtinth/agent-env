@@ -17,9 +17,10 @@ moving parts:
   `CLANKERPOD_COMPONENTS` picks which are on. The entrypoint knows nothing about
   any one of them (OpenCode included): `rootfs/opt/clankerpod/bin/clankerpod-components`
   turns the enabled set into routes, the index, environment and mise links.
-  Tools every environment gets (agent-browser) are separate, in
-  `rootfs/opt/clankerpod/mise.d/`. [`docs/components.md`](docs/components.md) is
-  the user-facing guide, including writing your own.
+  Tools every environment gets would go in `rootfs/opt/clankerpod/mise.d/`,
+  separate from any component; none ship there by default.
+  [`docs/components.md`](docs/components.md) is the user-facing guide, including
+  writing your own.
 - `rootfs/` — everything baked into the image's filesystem. The entrypoint is
   `rootfs/usr/local/bin/entrypoint.sh`; it validates configuration, renders the
   Caddyfile and the pitchfork daemon definitions, then execs pitchfork as PID 1.
@@ -87,9 +88,9 @@ defaults plus a supplied command (`-e 'PRIMARY_COMMAND=python3 -m http.server
 `.github/workflows/docker.yml`. The suite reads the desktop backend from the
 enabled components; `SMOKE_DESKTOP_BACKEND` still overrides it.
 
-A clean opencode run reports 101 passed, 0 failed, 2 skipped — the oversized
+A clean opencode run reports 102 passed, 0 failed, 2 skipped — the oversized
 `*_FILE` guard and the startup-script checks, since it is given neither. The
-default-components run reports 102 passed, 0 failed, 2 skipped — the
+default-components run reports 103 passed, 0 failed, 2 skipped — the
 credential-isolation check, since nothing is supervised at `/` to inspect, and
 where a component's `[env]` goes, which needs `opencode`.
 Skips are counted and printed rather than dropped, so a total that moves means a
@@ -192,8 +193,8 @@ If you meet the old error on an older image, that is the cause. The bound is
 
 ### 4. The container needs the CA too
 
-OpenCode and agent-browser are not baked into the image: the entrypoint
-installs them with mise at first start. In the cloud sandbox that fetch goes
+OpenCode is not baked into the image: the entrypoint installs it with mise at
+first start. In the cloud sandbox that fetch goes
 through the same intercepting proxy, so run the smoke containers with the CA
 mounted and the two variables set, or the install fails and OpenCode never
 starts:
@@ -655,7 +656,7 @@ and drop privileges for everything else. It drops them aggressively:
 |---|---|
 | `root` | pitchfork (PID 1), sshd, the log forwarder, and, when a desktop component is on, the wrapper that starts the system D-Bus (`dbus-daemon` itself drops to `messagebus`) |
 | `gateway` (system account, no shell, **no sudo**) | Caddy and oauth2-proxy |
-| `dev` (uid 1000, passwordless sudo) | your own pitchfork supervisor, and so every component's daemons — the OpenCode server and its proxy, Xvfb, the whole XFCE desktop, x11vnc, websockify, Selkies, ttyd, dufs, the rootless Docker engine, smbd — plus agent-browser and Chromium, `PRIMARY_COMMAND`, and the startup scripts |
+| `dev` (uid 1000, passwordless sudo) | your own pitchfork supervisor, and so every component's daemons — the OpenCode server and its proxy, Xvfb, the whole XFCE desktop, x11vnc, websockify, Selkies, ttyd, dufs, the rootless Docker engine, smbd — plus Chromium, `PRIMARY_COMMAND`, and the startup scripts |
 
 So **the desktop and everything in it runs as `dev`**, never root — open a
 terminal on the noVNC desktop and you are `dev`, same as over SSH. That holds
@@ -1116,7 +1117,7 @@ range if you want more than ten. `clankerpod urls` prints the exact command.
 
 Three volumes, and you want all three. The home directory is the one that is
 easy to under-mount and regret: it holds OpenCode sessions and provider logins,
-your own daemon definitions, agent-browser profiles, git config, shell history,
+your own daemon definitions, browser profiles, git config, shell history,
 SSH client config, and any tool the agent installs into `~/.local/bin`,
 `~/.cargo`, `~/.npm-global` and so on. Without it, everything an agent set up for
 itself is gone the moment you recreate the container on a new image. The
@@ -1148,8 +1149,8 @@ tool:
 
 - **Every environment:** each file in
   [`rootfs/opt/clankerpod/mise.d`](rootfs/opt/clankerpod/mise.d), as
-  `clankerpod--<name>.toml`. Today that is `agent-browser`, so a browser works
-  the same way whichever components you chose.
+  `clankerpod--<name>.toml`. Nothing ships there by default; drop a `*.toml` in
+  to install a tool for every component regardless of which are enabled.
 - **Each enabled component:** its own `mise.toml`, as `clankerpod-<name>.toml` —
   for `opencode`, `"npm:@opencode/cli" = { version = "latest", allow_builds = [...] }`.
   A component of your own gets the same treatment, and its tools are installed
@@ -1311,7 +1312,7 @@ noVNC backend; Selkies ignores the `VNC_*` settings.
 
 The `desktop-selkies` component, in place of `desktop`, swaps x11vnc + websockify for [Selkies](https://selkies.io),
 installed from PyPI into `/opt/selkies` (see the Dockerfile). It attaches to the same
-`:1` display, so XFCE and headed agent-browser show up as before. A `pulseaudio` daemon
+`:1` display, so XFCE and any headed Chromium show up as before. A `pulseaudio` daemon
 with a null sink `output` provides audio. Caddy passes `/~env/desktop/*` through
 unstripped (Selkies runs with `--subfolder`); its own login is off and it listens on
 loopback only, so the gateway is the only way in. Differences from noVNC to know about:
@@ -1382,43 +1383,29 @@ If you would rather forward a TCP port than a socket, set `X_TCP_ENABLE=true`
 and the display listens on `600<N>` — still cookie-protected, but do not publish
 that port.
 
-### agent-browser
+### Chromium, and browser automation
 
-Chromium is installed from Debian and wired up already, as **user-level
-defaults** in `~/.agent-browser/config.json`:
+Chromium is installed from Debian and wired to the virtual display:
+`CHROME_BIN=/usr/bin/chromium` and `DISPLAY=:1` are set for every session, so a
+browser a tool launches runs headed on `:1` — open `/~env/desktop` and you can
+*watch* it work.
 
-```json
-{
-  "headed": true,
-  "executablePath": "/usr/bin/chromium",
-  "args": "--no-sandbox,--disable-dev-shm-usage,--disable-gpu"
-}
-```
-
-So `agent-browser open example.com` is headed with no flags. It lives in the
-config file rather than in `AGENT_BROWSER_*` environment variables on purpose —
-agent-browser's precedence is
-
-```
-~/.agent-browser/config.json  <  ./agent-browser.json  <  AGENT_BROWSER_*  <  CLI flags
-```
-
-so env vars would sit *above* a project's own `agent-browser.json` and quietly
-override it. As a config file it is a real default: override it per project, per
-command, or for the whole container:
+**No browser-automation tool is installed by default.** Earlier images shipped
+`agent-browser` and seeded a `~/.agent-browser/config.json`; both are gone, since
+there are good alternatives now (OpenCode Browse, Playwright, Puppeteer,
+agent-browser itself) and which one to use is the user's call. Install your own
+the way you would any tool — with mise, or from a startup script so it is there
+on a fresh volume:
 
 ```bash
-agent-browser --headed false snapshot          # one command
-echo '{"headed": false}' > ./agent-browser.json # one project
-docker run -e AGENT_BROWSER_HEADED=false ...    # whole container
+mise use -g npm:agent-browser          # or: npm:playwright, etc.
 ```
 
-Because it runs headed on display `:1`, you can open `/~env/desktop` and *watch* the
-browser work.
-
-`--no-sandbox` is the default because Chromium's sandbox needs privileges most
-container runtimes deny. If your runtime allows it, drop that flag and add a
-Chromium seccomp profile instead.
+Point it at the system Chromium (most tools read `CHROME_BIN`, or take an
+executable-path flag) rather than letting it download its own, and run it headed
+so it shows on the desktop. Chromium's sandbox needs privileges most container
+runtimes deny, so pass `--no-sandbox` (and `--disable-dev-shm-usage`) unless your
+runtime allows it, in which case add a Chromium seccomp profile instead.
 
 Chromium needs a large `/dev/shm`: keep `--shm-size=2g` (compose already sets it).
 
@@ -1489,7 +1476,7 @@ as root. Without a component at `/`, `/` goes to `PRIMARY_PORT` (default
 and x11vnc and captures `Xvfb :1` directly. With `smb`, smbd listens on :445 for
 SMB clients directly, not through Caddy.
 
-`Xvfb :1` also backs headed Chromium, which is why agent-browser sessions show
+`Xvfb :1` also backs headed Chromium, which is why a browser you drive shows
 up on the desktop (over noVNC, or Selkies).
 
 ## Layout
