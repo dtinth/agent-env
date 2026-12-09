@@ -717,6 +717,7 @@ See [`.env.example`](.env.example) for the annotated list. The essentials:
 | `SSH_PASSWORD` | — | Enables password auth (prefer keys) |
 | `DESKTOP_RESOLUTION` | `1920x1080x24` | Virtual display geometry, `WxH` or `WxHxD` |
 | `DESKTOP_DPI` | `96` | Text and window scale (`192` is 200%, for a 4K screen); sets Xvfb's DPI, XFCE's `Xft/DPI` and `Xft.dpi` |
+| `DESKTOP_BG_COLOR` | `#333333` | Solid desktop background colour, `#RGB` or `#RRGGBB`. No wallpaper |
 | `TTYD_WRITABLE` | `true` | Whether the browser terminal accepts input |
 | `MISE_TOOLS` | — | Extra global tools, e.g. `python@3.13 go@latest` |
 | `USER_SUPERVISOR_ENABLE` | `true` | Run the dev user's own pitchfork at boot — and with it every component |
@@ -1279,6 +1280,13 @@ kept unless the configurator is asked for something else.
 
 An unparseable value fails at startup with a message naming the expected form,
 rather than leaving you with a dead display.
+
+The desktop is a plain solid colour, no wallpaper — `DESKTOP_BG_COLOR` (`#RGB`
+or `#RRGGBB`, default `#333333`) sets it, applied as the xfdesktop backdrop for
+every connected monitor. Fonts default to Liberation: `/etc/fonts/local.conf`
+aliases the generic `sans-serif` / `serif` / `monospace` families to Liberation
+Sans / Serif / Mono, so XFCE's "Sans", the terminal's "Monospace" and Chromium's
+defaults all resolve to one metric-compatible set.
 
 **Several people can watch and use the same desktop at once.** x11vnc runs with
 `-shared -forever`, and websockify forks a process per browser, so viewers join
