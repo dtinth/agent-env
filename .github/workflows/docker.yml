@@ -170,7 +170,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           load: true
-          tags: agent-env:ci
+          tags: clankerpod:ci
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
 
@@ -181,7 +181,7 @@ jobs:
             # Test the exact artifact that was pushed, not a rebuild of it.
             echo "image=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.push.outputs.digest }}" >> "$GITHUB_OUTPUT"
           else
-            echo "image=agent-env:ci" >> "$GITHUB_OUTPUT"
+            echo "image=clankerpod:ci" >> "$GITHUB_OUTPUT"
           fi
 
       # OpenCode is not a default component, so the integration — the server
@@ -194,25 +194,25 @@ jobs:
           set -euo pipefail
           password="ci-$(openssl rand -hex 12)"
 
-          docker run -d --name agent-env --shm-size=2g \
+          docker run -d --name clankerpod --shm-size=2g \
             -p 8080:8080 -p 2222:22 \
             -e AUTH_MODE=basic \
             -e "GATEWAY_PASSWORD=${password}" \
             -e PUBLIC_URL=http://localhost:8080 \
-            -e AGENT_ENV_COMPONENTS=opencode,desktop,terminal,files \
+            -e CLANKERPOD_COMPONENTS=opencode,desktop,terminal,files \
             "${IMAGE}"
 
           # The image's own HEALTHCHECK is the readiness signal.
           for _ in $(seq 1 60); do
-            state=$(docker inspect -f '{{.State.Health.Status}}' agent-env)
+            state=$(docker inspect -f '{{.State.Health.Status}}' clankerpod)
             [ "$state" = healthy ] && break
             if [ "$state" = unhealthy ]; then
-              echo "::error::container went unhealthy"; docker logs agent-env; exit 1
+              echo "::error::container went unhealthy"; docker logs clankerpod; exit 1
             fi
             sleep 5
           done
 
-          CONTAINER=agent-env ./scripts/smoke-test.sh \
+          CONTAINER=clankerpod ./scripts/smoke-test.sh \
             http://localhost:8080 "dev:${password}"
 
       # The default components, which the run above cannot reach: a different
@@ -227,18 +227,18 @@ jobs:
           set -euo pipefail
           password="ci-$(openssl rand -hex 12)"
 
-          docker rm -f agent-env-noc >/dev/null 2>&1 || true
+          docker rm -f clankerpod-noc >/dev/null 2>&1 || true
 
           # SMOKE_OVERSIZE_FILE rides along on a container this job already
           # starts, so the check costs no extra runtime: an oversized *_FILE
           # must not brick startup. Without the entrypoint's size guard this
           # container never reaches healthy and the wait below fails, so the
           # regression cannot land quietly.
-          docker run -d --name agent-env-noc --shm-size=2g \
+          docker run -d --name clankerpod-noc --shm-size=2g \
             -p 8082:8080 \
             -e AUTH_MODE=basic \
             -e "GATEWAY_PASSWORD=${password}" \
-            -v "${PWD}/scripts/smoke-provision.sh:/etc/agent-env/provision.d/10-smoke:ro" \
+            -v "${PWD}/scripts/smoke-provision.sh:/etc/clankerpod/provision.d/10-smoke:ro" \
             -e PUBLIC_URL=http://localhost:8082 \
             -e SMOKE_OVERSIZE_FILE=/etc/ssl/certs/ca-certificates.crt \
             "${IMAGE}"
@@ -246,16 +246,16 @@ jobs:
           # The healthcheck must go healthy with no primary service at all —
           # that is the regression this run exists to catch.
           for _ in $(seq 1 60); do
-            state=$(docker inspect -f '{{.State.Health.Status}}' agent-env-noc)
+            state=$(docker inspect -f '{{.State.Health.Status}}' clankerpod-noc)
             [ "$state" = healthy ] && break
             if [ "$state" = unhealthy ]; then
               echo "::error::vanilla container went unhealthy"
-              docker logs agent-env-noc; exit 1
+              docker logs clankerpod-noc; exit 1
             fi
             sleep 5
           done
 
-          CONTAINER=agent-env-noc ./scripts/smoke-test.sh \
+          CONTAINER=clankerpod-noc ./scripts/smoke-test.sh \
             http://localhost:8082 "dev:${password}"
 
       # PRIMARY_COMMAND is the one way the image supervises something it did not
@@ -268,8 +268,8 @@ jobs:
           set -euo pipefail
           password="ci-$(openssl rand -hex 12)"
 
-          docker rm -f agent-env-cmd >/dev/null 2>&1 || true
-          docker run -d --name agent-env-cmd --shm-size=2g \
+          docker rm -f clankerpod-cmd >/dev/null 2>&1 || true
+          docker run -d --name clankerpod-cmd --shm-size=2g \
             -p 8083:8080 \
             -e AUTH_MODE=basic \
             -e "GATEWAY_PASSWORD=${password}" \
@@ -280,16 +280,16 @@ jobs:
 
           # Healthy means the healthcheck found the command listening on the port.
           for _ in $(seq 1 60); do
-            state=$(docker inspect -f '{{.State.Health.Status}}' agent-env-cmd)
+            state=$(docker inspect -f '{{.State.Health.Status}}' clankerpod-cmd)
             [ "$state" = healthy ] && break
             if [ "$state" = unhealthy ]; then
               echo "::error::container with a supplied command went unhealthy"
-              docker logs agent-env-cmd; exit 1
+              docker logs clankerpod-cmd; exit 1
             fi
             sleep 5
           done
 
-          CONTAINER=agent-env-cmd ./scripts/smoke-test.sh \
+          CONTAINER=clankerpod-cmd ./scripts/smoke-test.sh \
             http://localhost:8083 "dev:${password}"
 
       # The smoke suite tests one running container, so it can only ever see
@@ -305,9 +305,9 @@ jobs:
       - name: Container logs on failure
         if: failure()
         run: |
-          docker logs agent-env 2>&1 | tail -200 || true
-          docker logs agent-env-noc 2>&1 | tail -200 || true
-          docker logs agent-env-cmd 2>&1 | tail -200 || true
+          docker logs clankerpod 2>&1 | tail -200 || true
+          docker logs clankerpod-noc 2>&1 | tail -200 || true
+          docker logs clankerpod-cmd 2>&1 | tail -200 || true
 
       - name: Record the digest
         if: github.event_name != 'pull_request'

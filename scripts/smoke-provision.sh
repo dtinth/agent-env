@@ -7,12 +7,12 @@ set -euo pipefail
 
 d="${HOME}/smoke-provisioned"
 mkdir -p "${d}"
-cat > "${d}/agent-env-component.toml" <<'TOML'
+cat > "${d}/clankerpod-component.toml" <<'TOML'
 name = "smoke-provisioned"
 title = "Provisioned by the smoke test"
 TOML
 cat > "${d}/pitchfork.toml" <<'TOML'
-namespace = "agent-env-smoke-provisioned"
+namespace = "clankerpod-smoke-provisioned"
 
 [daemons.web]
 run = "exec python3 -m http.server 18766 --bind 127.0.0.1"
@@ -21,4 +21,4 @@ retry = true
 TOML
 
 cd "${d}"
-agent-env component install .
+clankerpod component install .

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end check of a running agent-env container.
+# End-to-end check of a running clankerpod container.
 #
 #   scripts/smoke-test.sh [base-url] [user:password]
 #
@@ -10,7 +10,7 @@ set -uo pipefail
 
 BASE="${1:-http://localhost:8080}"
 AUTH="${2:-dev:changeme}"
-CONTAINER="${CONTAINER:-agent-env}"
+CONTAINER="${CONTAINER:-clankerpod}"
 # What serves the desktop: novnc (the desktop component) or selkies (the
 # desktop-selkies one). Read from the container below; set this to override.
 SMOKE_DESKTOP_BACKEND="${SMOKE_DESKTOP_BACKEND:-}"
@@ -43,11 +43,11 @@ code() { curl -s -o /dev/null --max-time 15 -w '%{http_code}' -u "${AUTH}" "$1";
 # unprivileged shell gets its own supervisor. `docker exec` therefore inherits
 # HOME=/home/dev, and root's pitchfork would resolve to the dev user's state
 # directory and fail on permissions. Point it at the system supervisor, the way
-# the agent-env helper does.
+# the clankerpod helper does.
 sys_pitchfork() {
   docker exec \
     -e PITCHFORK_STATE_DIR=/var/lib/pitchfork \
-    -e PITCHFORK_CONFIG_DIR=/opt/agent-env/pitchfork \
+    -e PITCHFORK_CONFIG_DIR=/opt/clankerpod/pitchfork \
     "${CONTAINER}" pitchfork "$@"
 }
 
@@ -57,7 +57,7 @@ sys_pitchfork() {
 auth_mode=""
 if have_container; then
   auth_mode=$(docker exec "${CONTAINER}" sh -c \
-    'sed -n "s/^AUTH_MODE=//p" /run/agent-env/env' 2>/dev/null | tr -d "\r")
+    'sed -n "s/^AUTH_MODE=//p" /run/clankerpod/env' 2>/dev/null | tr -d "\r")
 fi
 
 # google and github are the same gate — an OAuth sign-in redirect — so the
@@ -70,13 +70,13 @@ case "${auth_mode}" in google|github) oauth_gate=true ;; esac
 # publishes; read them rather than hardcoding, so this test fails for the right
 # reason if one of them moves.
 runtime_var() {
-  docker exec "${CONTAINER}" sh -c "sed -n 's/^$1=//p' /run/agent-env/env" 2>/dev/null | tr -d '\r'
+  docker exec "${CONTAINER}" sh -c "sed -n 's/^$1=//p' /run/clankerpod/env" 2>/dev/null | tr -d '\r'
 }
 ENV_PREFIX=""; TTYD_PATH=""; DESKTOP_PATH=""; DUFS_PATH=""; HEALTH_PATH=""; USER_WEB_PATH=""
 COMPONENTS=""; PRIMARY_SUPERVISED=""; PRIMARY_PORT=""; PRIMARY_COMMAND_SET=""
 COMPONENTS_KNOWN=false
 if have_container; then
-  COMPONENTS=$(runtime_var AGENT_ENV_COMPONENTS)
+  COMPONENTS=$(runtime_var CLANKERPOD_COMPONENTS)
   COMPONENTS_KNOWN=true
   PRIMARY_SUPERVISED=$(runtime_var PRIMARY_SUPERVISED)
   PRIMARY_COMMAND_SET=$(runtime_var PRIMARY_COMMAND_SET)
@@ -241,7 +241,7 @@ if have_container; then
   # The healthcheck has to follow the configuration: an unconditional probe of
   # the primary port marks a container with nothing supervised unhealthy forever.
   assert "the healthcheck passes with PRIMARY_SUPERVISED=${PRIMARY_SUPERVISED}" \
-    docker exec "${CONTAINER}" /opt/agent-env/bin/healthcheck
+    docker exec "${CONTAINER}" /opt/clankerpod/bin/healthcheck
 else
   skip "credential injection at / and the healthcheck (no container to look inside)"
 fi
@@ -308,7 +308,7 @@ PY' 2>/dev/null
       || bad "a nested app route did not reach the primary service"
 
     # The point of the reserved prefix: an app at / cannot take it.
-    grep -q 'agent-env' <<<"$(curl -s --max-time 15 -u "${AUTH}" "${BASE}/${ENV_PREFIX}/")" \
+    grep -q 'clankerpod' <<<"$(curl -s --max-time 15 -u "${AUTH}" "${BASE}/${ENV_PREFIX}/")" \
       && ok "/${ENV_PREFIX}/ still belongs to the environment with an app at /" \
       || bad "/${ENV_PREFIX}/ was captured by the primary service"
 
@@ -329,7 +329,7 @@ fi
 # the running process rather than over HTTP, so it holds in every auth mode.
 if have_container; then
   ttyd_args=$(docker exec "${CONTAINER}" pgrep -a -x ttyd 2>/dev/null | tr -d '\r')
-  [[ "${ttyd_args}" == *"/opt/agent-env/bin/terminal" ]] \
+  [[ "${ttyd_args}" == *"/opt/clankerpod/bin/terminal" ]] \
     && ok "the browser terminal runs a login shell" \
     || bad "ttyd is not running the terminal wrapper: ${ttyd_args:-no ttyd process}"
 else
@@ -337,15 +337,15 @@ else
 fi
 
 head_ "Published configuration"
-# Everything downstream of /run/agent-env/env compares against literal true or
-# false: the healthcheck, the `agent-env` helper, this suite. The entrypoint
+# Everything downstream of /run/clankerpod/env compares against literal true or
+# false: the healthcheck, the `clankerpod` helper, this suite. The entrypoint
 # accepts 1/yes/on/enabled as well, so publishing the raw value desynchronises
 # every reader from what it actually decided — a flag of 1 starts the
 # server and injects its credential while a reader concludes it is off and
 # stops probing it.
 if have_container; then
   noncanon=$(docker exec "${CONTAINER}" sh -c \
-    "grep -E '^[A-Z_]+_ENABLE=' /run/agent-env/env | grep -vE '=(true|false)$'" 2>/dev/null || true)
+    "grep -E '^[A-Z_]+_ENABLE=' /run/clankerpod/env | grep -vE '=(true|false)$'" 2>/dev/null || true)
   [[ -z "${noncanon}" ]] \
     && ok "every published *_ENABLE flag is a literal true or false" \
     || bad "non-canonical flags would desync the healthcheck and helper: ${noncanon//$'\n'/, }"
@@ -386,7 +386,7 @@ head_ "Readiness probes"
 # supervisor will actually fetch, with no credentials, since it has none.
 if have_container; then
   probes=$(docker exec "${CONTAINER}" sh -c \
-    "grep -o 'ready_http = { url = \"[^\"]*\"' /opt/agent-env/pitchfork/config.toml \
+    "grep -o 'ready_http = { url = \"[^\"]*\"' /opt/clankerpod/pitchfork/config.toml \
      | sed 's/.*url = \"//; s/\"$//'" 2>/dev/null | tr -d '\r')
   if [[ -z "${probes}" ]]; then
     bad "no ready_http probes found in the generated config — did the format change?"
@@ -403,7 +403,7 @@ if have_container; then
   # And prove it stayed up: a daemon caught in the loop shows as errored or
   # flips back to running a moment later.
   state=$(docker exec -e PITCHFORK_STATE_DIR=/var/lib/pitchfork \
-            -e PITCHFORK_CONFIG_DIR=/opt/agent-env/pitchfork \
+            -e PITCHFORK_CONFIG_DIR=/opt/clankerpod/pitchfork \
             "${CONTAINER}" pitchfork list 2>/dev/null | grep -E '^global/caddy' || true)
   grep -q running <<<"${state}" \
     && ok "caddy is running, not cycling (${state//  */})" \
@@ -544,9 +544,9 @@ PY
   # capabilities make it non-dumpable).
   user_daemons=$(docker exec -u dev "${CONTAINER}" bash -lc 'pitchfork list' 2>/dev/null || true)
   if [ "${OPENCODE}" = true ]; then
-    root_daemon="agent-env-opencode/server"; root_proc="[o]pencode(\.exe)? serve --service"
+    root_daemon="clankerpod-opencode/server"; root_proc="[o]pencode(\.exe)? serve --service"
   else
-    root_daemon="primary"; root_proc="^sh -c /opt/agent-env/bin/run-primary"
+    root_daemon="primary"; root_proc="^sh -c /opt/clankerpod/bin/run-primary"
   fi
   if [ "${PRIMARY_SUPERVISED}" = true ]; then
     grep -qE "${root_daemon} +running" <<<"${user_daemons}" \
@@ -590,20 +590,20 @@ PY
     && ok "dev reaches it with no XAUTHORITY set (cookie is in \$HOME)" \
     || bad "dev cannot reach the display: ${dv:0:60}"
 
-  docker exec -u dev "${CONTAINER}" bash -lc 'agent-env x-cookie' 2>/dev/null | grep -q MIT-MAGIC-COOKIE \
+  docker exec -u dev "${CONTAINER}" bash -lc 'clankerpod x-cookie' 2>/dev/null | grep -q MIT-MAGIC-COOKIE \
     && ok "the cookie can be read out for a forwarded display" \
-    || bad "agent-env x-cookie produced no cookie"
+    || bad "clankerpod x-cookie produced no cookie"
 
   # The dev user touches a project pitchfork.toml first (taking ownership of its
-  # lockfile in /tmp/fslock); root's `agent-env status` must not trip over it.
+  # lockfile in /tmp/fslock); root's `clankerpod status` must not trip over it.
   docker exec -u dev "${CONTAINER}" bash -lc '
     d=$(mktemp -d); : > "$d/pitchfork.toml"; cd "$d"
     pitchfork list >/dev/null 2>&1
-    out=$(agent-env status 2>&1); rc=$?
+    out=$(clankerpod status 2>&1); rc=$?
     rm -rf "$d"
     [ $rc -eq 0 ] && ! grep -q "fslock" <<<"$out"' \
-    && ok "agent-env status works from a directory with the dev user's pitchfork.toml" \
-    || bad "agent-env status fails in a directory with a dev-owned pitchfork.toml"
+    && ok "clankerpod status works from a directory with the dev user's pitchfork.toml" \
+    || bad "clankerpod status fails in a directory with a dev-owned pitchfork.toml"
 
   head_ "Credentials"
 
@@ -698,10 +698,10 @@ with open("/etc/mise/mise.lock", "rb") as fh:
 
   head_ "SSH host keys"
 
-  keydir=$(docker exec "${CONTAINER}" sh -c 'ls /var/lib/agent-env/ssh/ 2>/dev/null | tr "\n" " "' || true)
+  keydir=$(docker exec "${CONTAINER}" sh -c 'ls /var/lib/clankerpod/ssh/ 2>/dev/null | tr "\n" " "' || true)
   grep -q "ssh_host_ed25519_key" <<<"${keydir}" \
     && ok "host keys live in the state directory, not the image" \
-    || bad "no host keys in /var/lib/agent-env/ssh: ${keydir:-none}"
+    || bad "no host keys in /var/lib/clankerpod/ssh: ${keydir:-none}"
 
   refute "/etc/ssh has no baked-in host keys" \
     docker exec "${CONTAINER}" sh -c 'ls /etc/ssh/ssh_host_*'
@@ -723,7 +723,7 @@ with open("/etc/mise/mise.lock", "rb") as fh:
 
   head_ "File manager"
 
-  grep -qE "agent-env-files/dufs +running" <<<"${user_daemons}" \
+  grep -qE "clankerpod-files/dufs +running" <<<"${user_daemons}" \
     && ok "dufs runs in the dev user's supervisor" \
     || bad "dufs is not running under dev: ${user_daemons:-none}"
 
@@ -850,7 +850,7 @@ with open("/etc/mise/mise.lock", "rb") as fh:
   # must actually work, disabled it must be genuinely absent rather than
   # half-started.
   docker_rootless=$(docker exec "${CONTAINER}" sh -c \
-    'sed -n "s/^DOCKER_ROOTLESS_ENABLE=//p" /run/agent-env/env' 2>/dev/null | tr -d "\r")
+    'sed -n "s/^DOCKER_ROOTLESS_ENABLE=//p" /run/clankerpod/env' 2>/dev/null | tr -d "\r")
 
   # The binaries ship either way; only the daemon is conditional.
   for bin in dockerd rootlesskit dockerd-rootless.sh; do
@@ -861,7 +861,7 @@ with open("/etc/mise/mise.lock", "rb") as fh:
     || bad "docker compose is not available"
 
   if [ "${docker_rootless}" = true ]; then
-    grep -qE "agent-env-docker/dockerd +running" <<<"${user_daemons}" \
+    grep -qE "clankerpod-docker/dockerd +running" <<<"${user_daemons}" \
       && ok "dockerd runs in the dev user's supervisor" \
       || bad "dockerd is not running under dev: ${user_daemons:-none}"
 
@@ -928,9 +928,9 @@ with open("/etc/mise/mise.lock", "rb") as fh:
   # Every built-in that is on runs its daemons in the user's supervisor, under
   # its own namespace, and none of them is a system daemon any more.
   for name in $(tr ',' ' ' <<<"${COMPONENTS}"); do
-    ns="agent-env-${name}"
+    ns="clankerpod-${name}"
     defined=$(docker exec "${CONTAINER}" sh -c \
-      "test -f /opt/agent-env/components/${name}/pitchfork.toml && echo yes" 2>/dev/null | tr -d '\r')
+      "test -f /opt/clankerpod/components/${name}/pitchfork.toml && echo yes" 2>/dev/null | tr -d '\r')
     [[ "${defined}" == yes ]] || continue
     down=$(grep -E "^${ns}/" <<<"${user_daemons}" | grep -vc running || true)
     total=$(grep -cE "^${ns}/" <<<"${user_daemons}" || true)
@@ -946,20 +946,20 @@ with open("/etc/mise/mise.lock", "rb") as fh:
     ok "no component daemon is in the root supervisor"
   fi
 
-  listing=$(docker exec -u dev "${CONTAINER}" bash -lc 'agent-env component list' 2>&1 || true)
+  listing=$(docker exec -u dev "${CONTAINER}" bash -lc 'clankerpod component list' 2>&1 || true)
   missing=""
   for name in $(tr ',' ' ' <<<"${COMPONENTS}"); do
     grep -qE "^${name} " <<<"${listing}" || missing+=" ${name}"
   done
   [[ -z "${missing}" ]] \
-    && ok "agent-env component list shows every enabled built-in" \
-    || bad "agent-env component list is missing:${missing}"
+    && ok "clankerpod component list shows every enabled built-in" \
+    || bad "clankerpod component list is missing:${missing}"
 
   # The settings components replaced are refused, with what to write instead,
   # rather than silently turning something off.
   image=$(docker inspect -f '{{.Config.Image}}' "${CONTAINER}" 2>/dev/null)
   refusal=$(timeout 60 docker run --rm -e TTYD_ENABLE=false "${image}" true 2>&1 || true)
-  grep -q 'AGENT_ENV_COMPONENTS=desktop,files' <<<"${refusal}" \
+  grep -q 'CLANKERPOD_COMPONENTS=desktop,files' <<<"${refusal}" \
     && ok "a removed setting (TTYD_ENABLE) is refused, naming its replacement" \
     || bad "TTYD_ENABLE=false was not refused with a replacement: $(tail -n 2 <<<"${refusal}")"
 
@@ -967,7 +967,7 @@ with open("/etc/mise/mise.lock", "rb") as fh:
   # PATH, an [env] value in new shells, and gone again after uninstall.
   docker exec -u dev "${CONTAINER}" bash -c '
     d=/tmp/smoke-comp; rm -rf "$d"; mkdir -p "$d/bin"
-    cat > "$d/agent-env-component.toml" <<TOML
+    cat > "$d/clankerpod-component.toml" <<TOML
 name = "smoke-comp"
 title = "Smoke component"
 summary = "Installed by the smoke test"
@@ -977,7 +977,7 @@ port = 18765
 SMOKE_COMPONENT_ENV = "from-component"
 TOML
     cat > "$d/pitchfork.toml" <<TOML
-namespace = "agent-env-smoke-comp"
+namespace = "clankerpod-smoke-comp"
 [daemons.web]
 run = "echo smoke-component-page > index.html && exec python3 -m http.server 18765 --bind 127.0.0.1"
 ready_port = 18765
@@ -988,9 +988,9 @@ retry = true
 TOML
     printf "#!/bin/sh\necho smoke-component-command\n" > "$d/bin/smoke-comp-hello"
     chmod +x "$d/bin/smoke-comp-hello"' 2>/dev/null
-  assert "agent-env component check accepts a well-formed component" \
-    docker exec -u dev "${CONTAINER}" bash -lc 'agent-env component check /tmp/smoke-comp'
-  inst=$(docker exec -u dev "${CONTAINER}" bash -lc 'agent-env component install /tmp/smoke-comp' 2>&1)
+  assert "clankerpod component check accepts a well-formed component" \
+    docker exec -u dev "${CONTAINER}" bash -lc 'clankerpod component check /tmp/smoke-comp'
+  inst=$(docker exec -u dev "${CONTAINER}" bash -lc 'clankerpod component install /tmp/smoke-comp' 2>&1)
   if grep -q 'smoke-comp: installed' <<<"${inst}"; then
     ok "a component installs at runtime"
   else
@@ -1019,40 +1019,40 @@ TOML
   grep -q 'env=from-component' <<<"${out}" \
     && ok "its [env] reaches a new login shell" \
     || bad "its [env] did not reach a login shell: ${out}"
-  again=$(docker exec -u dev "${CONTAINER}" bash -lc 'agent-env component install /tmp/smoke-comp' 2>&1)
+  again=$(docker exec -u dev "${CONTAINER}" bash -lc 'clankerpod component install /tmp/smoke-comp' 2>&1)
   grep -q 'smoke-comp: installed' <<<"${again}" \
     && ok "installing the same folder again is harmless" \
     || bad "a repeated install failed: ${again}"
   # A daemon taken out of pitchfork.toml stops when the component is reinstalled.
   docker exec -u dev "${CONTAINER}" bash -c \
     'sed -i "/^\[daemons.worker\]/,\$d" /tmp/smoke-comp/pitchfork.toml' 2>/dev/null
-  docker exec -u dev "${CONTAINER}" bash -lc 'agent-env component install /tmp/smoke-comp' >/dev/null 2>&1 || true
+  docker exec -u dev "${CONTAINER}" bash -lc 'clankerpod component install /tmp/smoke-comp' >/dev/null 2>&1 || true
   after=$(docker exec -u dev "${CONTAINER}" bash -lc 'pitchfork list' 2>&1 | tr -d '\r')
-  if grep -qE 'agent-env-smoke-comp/web +running' <<<"${after}" \
-      && ! grep -qE 'agent-env-smoke-comp/worker +running' <<<"${after}"; then
+  if grep -qE 'clankerpod-smoke-comp/web +running' <<<"${after}" \
+      && ! grep -qE 'clankerpod-smoke-comp/worker +running' <<<"${after}"; then
     ok "a daemon removed from pitchfork.toml stops on reinstall"
   else
     bad "after removing worker and reinstalling: $(grep smoke-comp <<<"${after}" | tr '\n' ';')"
   fi
-  # A command may not replace one of the system's: ~/.agent-env/bin is first on PATH.
+  # A command may not replace one of the system's: ~/.clankerpod/bin is first on PATH.
   docker exec -u dev "${CONTAINER}" bash -c '
     d=/tmp/smoke-comp3; rm -rf "$d"; mkdir -p "$d/bin"
-    printf "name = \"smoke-comp3\"\n" > "$d/agent-env-component.toml"
+    printf "name = \"smoke-comp3\"\n" > "$d/clankerpod-component.toml"
     printf "#!/bin/sh\n" > "$d/bin/sudo"; chmod +x "$d/bin/sudo"' 2>/dev/null
-  shadow=$(docker exec -u dev "${CONTAINER}" bash -lc 'agent-env component check /tmp/smoke-comp3' 2>&1 || true)
+  shadow=$(docker exec -u dev "${CONTAINER}" bash -lc 'clankerpod component check /tmp/smoke-comp3' 2>&1 || true)
   grep -q 'would replace' <<<"${shadow}" \
     && ok "a bin/ command named like a system one (sudo) is refused" \
     || bad "bin/sudo was not refused: ${shadow}"
   docker exec -u dev "${CONTAINER}" bash -c \
     'rm -rf /tmp/smoke-comp2 && cp -r /tmp/smoke-comp /tmp/smoke-comp2' 2>/dev/null
-  other=$(docker exec -u dev "${CONTAINER}" bash -lc 'agent-env component install /tmp/smoke-comp2' 2>&1 || true)
+  other=$(docker exec -u dev "${CONTAINER}" bash -lc 'clankerpod component install /tmp/smoke-comp2' 2>&1 || true)
   grep -q -- '--force' <<<"${other}" \
     && ok "another folder under a taken name is refused without --force" \
     || bad "a second folder took over the name: ${other}"
-  un=$(docker exec -u dev "${CONTAINER}" bash -lc 'agent-env component uninstall smoke-comp' 2>&1)
+  un=$(docker exec -u dev "${CONTAINER}" bash -lc 'clankerpod component uninstall smoke-comp' 2>&1)
   gone=$(docker exec -u dev "${CONTAINER}" bash -lc 'command -v smoke-comp-hello || echo gone; pitchfork list' 2>&1 | tr -d '\r')
   if grep -q 'uninstalled' <<<"${un}" && grep -q '^gone' <<<"${gone}" \
-      && ! grep -qE 'agent-env-smoke-comp/web +running' <<<"${gone}"; then
+      && ! grep -qE 'clankerpod-smoke-comp/web +running' <<<"${gone}"; then
     ok "uninstall stops it and takes its command away"
   else
     bad "uninstall left something behind: ${un} / ${gone}"
@@ -1068,7 +1068,7 @@ TOML
   # (oauth2-proxy, Caddy) must never see it.
   if [ "${OPENCODE}" = true ]; then
     leaked=$(docker exec "${CONTAINER}" sh -c \
-      'grep OPENCODE_SERVER /opt/agent-env/pitchfork/config.toml | grep -vc PITCHFORK_STATE_DIR' 2>/dev/null | tr -d '\r' || true)
+      'grep OPENCODE_SERVER /opt/clankerpod/pitchfork/config.toml | grep -vc PITCHFORK_STATE_DIR' 2>/dev/null | tr -d '\r' || true)
     reached=$(docker exec -u dev "${CONTAINER}" sh -c \
       'cat /proc/$(pgrep -u dev -f "[o]pencode(\.exe)? serve --service" | head -1)/environ | tr "\0" "\n" | grep -c "^OPENCODE_SERVER="' 2>/dev/null | tr -d '\r' || true)
     [[ "${leaked}" == 0 && "${reached}" == 1 ]] \
@@ -1080,7 +1080,7 @@ TOML
 
   # Startup scripts, when CI gives the container one (it installs a component
   # named smoke-provisioned, which must be running by the time we look).
-  prov=$(docker exec -u dev "${CONTAINER}" bash -lc 'agent-env logs provision' 2>&1 | tr -d '\r')
+  prov=$(docker exec -u dev "${CONTAINER}" bash -lc 'clankerpod logs provision' 2>&1 | tr -d '\r')
   if grep -q '\[provision\]' <<<"${prov}"; then
     grep -q ': done' <<<"${prov}" && ! grep -q FAILED <<<"${prov}" \
       && ok "the startup scripts ran and succeeded" \
@@ -1088,10 +1088,10 @@ TOML
     # Started after the built-ins, which are what "healthy" waits for.
     for _ in $(seq 1 30); do
       user_daemons=$(docker exec -u dev "${CONTAINER}" bash -lc 'pitchfork list' 2>/dev/null || true)
-      grep -qE 'agent-env-smoke-provisioned/web +running' <<<"${user_daemons}" && break
+      grep -qE 'clankerpod-smoke-provisioned/web +running' <<<"${user_daemons}" && break
       sleep 1
     done
-    grep -qE 'agent-env-smoke-provisioned/web +running' <<<"${user_daemons}" \
+    grep -qE 'clankerpod-smoke-provisioned/web +running' <<<"${user_daemons}" \
       && ok "a component a startup script installed is running on the same start" \
       || bad "the provisioned component is not running: ${user_daemons}"
   else
@@ -1110,7 +1110,7 @@ TOML
   # The components' daemons are the user's supervisor's, and their output has
   # to arrive too. The terminal and file manager are on in every CI run, and both
   # say something when they start.
-  ulogs=$(docker logs "${CONTAINER}" 2>&1 | grep -c '^\[agent-env-')
+  ulogs=$(docker logs "${CONTAINER}" 2>&1 | grep -c '^\[clankerpod-')
   [[ "$ulogs" -gt 0 ]] && ok "the components' daemon output reaches docker logs (${ulogs} lines)" \
                        || bad "no output from the components' daemons in docker logs"
   # The user's follower is restarted whenever their daemons change (the

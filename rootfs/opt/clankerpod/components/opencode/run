@@ -20,7 +20,7 @@ INTERNAL=4096
 PORT=4097
 
 # OpenCode works in the workspace, wherever the daemon was started.
-env_file=/run/agent-env/env
+env_file=/run/clankerpod/env
 workdir="$(sed -n 's/^WORKSPACE_DIR=//p' "${env_file}" 2>/dev/null | head -1)"
 cd "${workdir:-/workspace}"
 state="${HOME}/.local/state/opencode/service.json"

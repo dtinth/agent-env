@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 #
-# agent-env — a ready-to-use, browser-reachable agent workstation image.
+# clankerpod — a ready-to-use, browser-reachable agent workstation image.
 #
-#   * a preset (AGENT_ENV_PRESET): OpenCode v2 by default, or none (vanilla)
+#   * a preset (CLANKERPOD_PRESET): OpenCode v2 by default, or none (vanilla)
 #   * SSH server
 #   * XFCE desktop on a virtual display, reachable over noVNC
 #   * ttyd, serving a login shell in the browser
@@ -222,7 +222,7 @@ ENV USER_NAME=${USER_NAME} \
 #
 # The agent tools are deliberately not here. They move faster than this image
 # does, so the enabled components' tools are installed into the home volume at
-# first start and upgraded at every start; see rootfs/opt/agent-env/components
+# first start and upgraded at every start; see rootfs/opt/clankerpod/components
 # and the entrypoint.
 # ---------------------------------------------------------------------------
 USER ${USER_NAME}
@@ -243,18 +243,18 @@ USER root
 COPY rootfs/ /
 
 RUN set -eux; \
-    chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/agent-env /opt/agent-env/bin/*; \
-    chmod +x /opt/agent-env/components/opencode/run /opt/agent-env/components/smb/run; \
+    chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/clankerpod /opt/clankerpod/bin/*; \
+    chmod +x /opt/clankerpod/components/opencode/run /opt/clankerpod/components/smb/run; \
     # Where compose `configs:` put the operator's startup scripts.
-    install -d -m 755 /etc/agent-env/provision.d; \
+    install -d -m 755 /etc/clankerpod/provision.d; \
     # Debian's /etc/bash.bashrc is what an interactive non-login shell reads —
     # a terminal on the desktop, or `docker exec -it`. It does not source
     # profile.d, so wire mise's shims in from here too.
     printf '\n%s\n%s\n' \
       '# mise: shims on PATH for interactive shells' \
-      '[ -r /etc/agent-env/mise-activate.sh ] && . /etc/agent-env/mise-activate.sh' \
+      '[ -r /etc/clankerpod/mise-activate.sh ] && . /etc/clankerpod/mise-activate.sh' \
       >> /etc/bash.bashrc; \
-    mkdir -p /var/run/sshd /run/dbus /var/lib/caddy /var/lib/pitchfork /opt/agent-env/pitchfork; \
+    mkdir -p /var/run/sshd /run/dbus /var/lib/caddy /var/lib/pitchfork /opt/clankerpod/pitchfork; \
     # openssh-server's postinst generated host keys while this image was being
     # built. Shipping them would give every deployment — and anyone who pulls
     # the image — the same private key, so throw them away and let the
@@ -265,7 +265,7 @@ RUN set -eux; \
     # makes every shell warn about setlocale. Remove the line here.
     sed -i '/^AcceptEnv /d' /etc/ssh/sshd_config; \
     rm -f /etc/ssh/ssh_host_*; \
-    install -d -m 0700 /var/lib/agent-env; \
+    install -d -m 0700 /var/lib/clankerpod; \
     chown -R gateway:gateway /var/lib/caddy; \
     # Lets the unprivileged gateway user bind low ports if GATEWAY_PORT is one.
     setcap cap_net_bind_service=+ep /usr/local/bin/caddy || true; \
@@ -287,12 +287,12 @@ RUN set -eux; \
     chown -R ${USER_UID}:${USER_GID} /home/${USER_NAME}; \
     # A skeleton of just the state dirs, so mounting empty volumes over them
     # still behaves like a fresh install.
-    mkdir -p /opt/agent-env/skel; \
+    mkdir -p /opt/clankerpod/skel; \
     for p in .bashrc .profile .config .local .agent-browser; do \
       [ -e "/home/${USER_NAME}/$p" ] || continue; \
-      cp -a "/home/${USER_NAME}/$p" /opt/agent-env/skel/; \
+      cp -a "/home/${USER_NAME}/$p" /opt/clankerpod/skel/; \
     done; \
-    du -sh /opt/agent-env/skel
+    du -sh /opt/clankerpod/skel
 
 # ---------------------------------------------------------------------------
 # Default runtime configuration. Everything here is overridable with -e.
@@ -310,7 +310,7 @@ ENV TZ=UTC \
     USER_WEB_ENABLE=true \
     USER_WEB_PORT=4747 \
     USER_WEB_PATH=pitchfork \
-    AGENT_ENV_STATE_DIR=/var/lib/agent-env \
+    CLANKERPOD_STATE_DIR=/var/lib/clankerpod \
     MISE_CONFIG_DIR=/home/dev/.config/mise \
     # From here on, mise installs into the home volume, and /opt/mise — the
     # image's own node and dufs — is read as a shared, read-only install dir.
@@ -321,13 +321,13 @@ ENV TZ=UTC \
     # remaps the dev user off uid 1000, which spews mise cache-write warnings.
     MISE_STATE_DIR=/home/dev/.local/state/mise \
     MISE_CACHE_DIR=/home/dev/.cache/mise \
-    PATH=/home/dev/.agent-env/bin:/home/dev/.local/share/mise/shims:/opt/mise/shims:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin \
+    PATH=/home/dev/.clankerpod/bin:/home/dev/.local/share/mise/shims:/opt/mise/shims:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin \
     DISPLAY=:1 \
     CHROME_BIN=/usr/bin/chromium \
     XDG_RUNTIME_DIR=/run/user/1000
 
 # 8080 gateway, 22 ssh, 60000-60010/udp mosh
-# /var/lib/agent-env holds the generated SSH host keys. Deliberately NOT a
+# /var/lib/clankerpod holds the generated SSH host keys. Deliberately NOT a
 # declared VOLUME: that would create an anonymous volume, which still dies with
 # the container on an image update, while making it impossible to tell whether
 # the operator actually persisted anything. The entrypoint warns instead.
@@ -335,9 +335,9 @@ ENV TZ=UTC \
 EXPOSE 8080 22 60000-60010/udp
 
 # The probe follows the configuration rather than assuming it: the gateway
-# always, plus the primary service when the image is supervising one. See rootfs/opt/agent-env/bin/healthcheck.
+# always, plus the primary service when the image is supervising one. See rootfs/opt/clankerpod/bin/healthcheck.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=240s --retries=3 \
-    CMD ["/opt/agent-env/bin/healthcheck"]
+    CMD ["/opt/clankerpod/bin/healthcheck"]
 
 # entrypoint.sh renders configuration and then exec's the CMD, so pitchfork
 # ends up as PID 1 with its own zombie reaper and signal forwarding.

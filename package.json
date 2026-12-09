@@ -1,7 +1,7 @@
 {
-  "name": "agent-env",
+  "name": "clankerpod",
   "private": true,
-  "description": "Setup wizard and web configurator for the agent-env image. The image itself needs none of this.",
+  "description": "Setup wizard and web configurator for the clankerpod image. The image itself needs none of this.",
   "type": "module",
   "scripts": {
     "setup": "node setup.ts"

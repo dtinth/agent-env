@@ -2,22 +2,22 @@
 """Components: find them, check them, and wire them into the environment.
 
 One program for both paths, so they cannot drift: the entrypoint runs
-`reconcile --boot` as root before anything starts, and `agent-env component
+`reconcile --boot` as root before anything starts, and `clankerpod component
 install` runs the same `reconcile` under sudo when a component is added later.
 
-A component is a folder with an agent-env-component.toml. Built-in ones are in
-/opt/agent-env/components and are chosen with AGENT_ENV_COMPONENTS; the user's
-own are links (or folders) in ~/.agent-env/components and are on while present.
+A component is a folder with an clankerpod-component.toml. Built-in ones are in
+/opt/clankerpod/components and are chosen with CLANKERPOD_COMPONENTS; the user's
+own are links (or folders) in ~/.clankerpod/components and are on while present.
 See docs/components.md for what a component may contain.
 
 What reconcile writes, all of it derived from the enabled set:
 
-  /run/agent-env/components.json         what is enabled, for every reader
-  /run/agent-env/caddy/{routes,root,errors}.caddy   imported by the Caddyfile
-  /opt/agent-env/web/index.html          the /~env/ index
-  /etc/environment, /etc/profile.d/98-agent-env-components.sh   [env], env.sh
-  ~/.config/mise/conf.d/agent-env-<name>.toml  links to each mise.toml
-  ~/.agent-env/bin/<command>             links to each bin/ entry
+  /run/clankerpod/components.json         what is enabled, for every reader
+  /run/clankerpod/caddy/{routes,root,errors}.caddy   imported by the Caddyfile
+  /opt/clankerpod/web/index.html          the /~env/ index
+  /etc/environment, /etc/profile.d/98-clankerpod-components.sh   [env], env.sh
+  ~/.config/mise/conf.d/clankerpod-<name>.toml  links to each mise.toml
+  ~/.clankerpod/bin/<command>             links to each bin/ entry
 
 Python's standard library only (tomllib is in 3.11+): this runs before mise has
 installed anything, and the image's python3 is Debian's.
@@ -37,19 +37,19 @@ import sys
 import tomllib
 from pathlib import Path
 
-BUILTIN_DIR = Path("/opt/agent-env/components")
-CORE_MISE_DIR = Path("/opt/agent-env/mise.d")
-RUN_DIR = Path("/run/agent-env")
+BUILTIN_DIR = Path("/opt/clankerpod/components")
+CORE_MISE_DIR = Path("/opt/clankerpod/mise.d")
+RUN_DIR = Path("/run/clankerpod")
 RUN_ENV = RUN_DIR / "env"
 STATE_FILE = RUN_DIR / "components.json"
 CADDY_DIR = RUN_DIR / "caddy"
 CADDYFILE = Path("/etc/caddy/Caddyfile")
 CADDY_ADMIN = "unix//var/lib/caddy/admin.sock"
-INDEX_FILE = Path("/opt/agent-env/web/index.html")
+INDEX_FILE = Path("/opt/clankerpod/web/index.html")
 ENV_BASE = RUN_DIR / "environment.base"
 ETC_ENVIRONMENT = Path("/etc/environment")
-PROFILE_SNIPPET = Path("/etc/profile.d/98-agent-env-components.sh")
-TOML_NAME = "agent-env-component.toml"
+PROFILE_SNIPPET = Path("/etc/profile.d/98-clankerpod-components.sh")
+TOML_NAME = "clankerpod-component.toml"
 DEFAULT_COMPONENTS = "desktop,terminal,files"
 
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -66,10 +66,10 @@ RESERVED_ENV = {
     "PITCHFORK_CONFIG_DIR", "MISE_DATA_DIR", "MISE_CONFIG_DIR",
     "MISE_SHARED_INSTALL_DIRS", "MISE_STATE_DIR", "MISE_CACHE_DIR",
 }
-# ~/.agent-env/bin is first on PATH, so a command there named like one of the
+# ~/.clankerpod/bin is first on PATH, so a command there named like one of the
 # system's (sudo, pitchfork, caddy) would replace it for everything, the
 # entrypoint and the gateway included.
-SYSTEM_BIN_DIRS = ("/opt/agent-env/bin", "/usr/local/sbin", "/usr/local/bin",
+SYSTEM_BIN_DIRS = ("/opt/clankerpod/bin", "/usr/local/sbin", "/usr/local/bin",
                    "/usr/sbin", "/usr/bin", "/sbin", "/bin")
 
 
@@ -95,7 +95,7 @@ def read_env_file(path: Path) -> dict[str, str]:
 
 
 class Runtime:
-    """What the entrypoint decided, as published in /run/agent-env/env."""
+    """What the entrypoint decided, as published in /run/clankerpod/env."""
 
     def __init__(self) -> None:
         e = read_env_file(RUN_ENV)
@@ -113,18 +113,18 @@ class Runtime:
         self.gateway_group = e.get("GATEWAY_GROUP", "gateway")
         self.ssh = e.get("SSH_ENABLE", "true") == "true"
         self.ssh_port = e.get("SSH_PORT", "22")
-        listed = e.get("AGENT_ENV_COMPONENTS")
+        listed = e.get("CLANKERPOD_COMPONENTS")
         if listed is None:
-            listed = os.environ.get("AGENT_ENV_COMPONENTS", DEFAULT_COMPONENTS)
+            listed = os.environ.get("CLANKERPOD_COMPONENTS", DEFAULT_COMPONENTS)
         self.builtin_names = [n.strip() for n in listed.split(",") if n.strip()]
 
     @property
     def user_dir(self) -> Path:
-        return self.home / ".agent-env" / "components"
+        return self.home / ".clankerpod" / "components"
 
     @property
     def bin_dir(self) -> Path:
-        return self.home / ".agent-env" / "bin"
+        return self.home / ".clankerpod" / "bin"
 
     @property
     def mise_conf_d(self) -> Path:
@@ -313,7 +313,7 @@ def load_component(folder: Path, rt: Runtime, source: str) -> dict:
     pf = real / "pitchfork.toml"
     if pf.exists():
         pft = load_toml(pf, "pitchfork.toml")
-        want = f"agent-env-{name}"
+        want = f"clankerpod-{name}"
         if pft.get("namespace") != want:
             raise ComponentError(
                 f'pitchfork.toml must contain namespace = "{want}" (got {pft.get("namespace")!r})')
@@ -401,12 +401,12 @@ def collect(rt: Runtime, warn) -> tuple[list[dict], list[dict]]:
     for name in rt.builtin_names:
         if name not in available:
             raise ComponentError(
-                f"AGENT_ENV_COMPONENTS: there is no built-in component called {name!r} "
+                f"CLANKERPOD_COMPONENTS: there is no built-in component called {name!r} "
                 f"(available: {', '.join(available)})")
         comp = load_component(BUILTIN_DIR / name, rt, "builtin")
         why = conflicts(comp, accepted, rt)
         if why:
-            raise ComponentError(f"AGENT_ENV_COMPONENTS: {name}: {why}")
+            raise ComponentError(f"CLANKERPOD_COMPONENTS: {name}: {why}")
         accepted.append(comp)
 
     if rt.user_dir.is_dir():
@@ -449,7 +449,7 @@ def root_of(comps: list[dict], rt: Runtime) -> dict:
 
 
 def caddy_routes(comps: list[dict]) -> str:
-    out = ["# Generated by agent-env-components; rewritten whenever a component changes.\n"]
+    out = ["# Generated by clankerpod-components; rewritten whenever a component changes.\n"]
     for c in comps:
         h = c["http"]
         if not h or h["path"] == "":
@@ -467,7 +467,7 @@ def caddy_routes(comps: list[dict]) -> str:
 
 def caddy_root(root: dict) -> str:
     return (
-        "# Generated by agent-env-components: whatever answers at /.\n"
+        "# Generated by clankerpod-components: whatever answers at /.\n"
         "# Nothing is injected here: a component's own login, if it has one, is\n"
         "# added by that component in front of its server.\n"
         f"handle {{\n\treverse_proxy 127.0.0.1:{root['port']}\n}}\n")
@@ -475,11 +475,11 @@ def caddy_root(root: dict) -> str:
 
 def caddy_errors(root: dict, rt: Runtime) -> str:
     if root["kind"] != "none":
-        return "# Generated by agent-env-components: / is supervised, so a 502 there is real.\n"
+        return "# Generated by clankerpod-components: / is supervised, so a 502 there is real.\n"
     exclude = f"/{rt.prefix}/*"
     if rt.user_web:
         exclude += f" /{rt.user_web_path}*"
-    return f"""# Generated by agent-env-components.
+    return f"""# Generated by clankerpod-components.
 # Nothing listening on {root['port']} yet? Show the index instead of a bare 502, so
 # an empty workstation explains itself. Caddy comes here only for errors it
 # generates -- a refused connection -- so an app that is up and answering 502
@@ -488,7 +488,7 @@ def caddy_errors(root: dict, rt: Runtime) -> str:
 handle_errors 502 {{
 	@primary not path {exclude}
 	handle @primary {{
-		root * /opt/agent-env/web
+		root * /opt/clankerpod/web
 		rewrite * /index.html
 		file_server
 	}}
@@ -525,7 +525,7 @@ def render_index(comps: list[dict], root: dict, rt: Runtime) -> str:
     head = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>agent-env</title>
+<title>clankerpod</title>
 <style>
   :root { color-scheme: light dark;
     --fg:#111; --muted:#666; --bg:#fafafa; --card:#fff; --line:#e4e4e4; }
@@ -549,7 +549,7 @@ def render_index(comps: list[dict], root: dict, rt: Runtime) -> str:
   code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.925em; }
 </style>
 <main>
-  <h1>agent-env</h1>
+  <h1>clankerpod</h1>
 """
     if root["kind"] == "none":
         sub = (f"Everything this environment serves for itself is under <code>/{pfx}/</code>. "
@@ -596,7 +596,7 @@ def shell_quote(v: str) -> str:
 
 
 def render_profile(comps: list[dict]) -> str:
-    lines = ["# Generated by agent-env-components: each component's [env] and env.sh.",
+    lines = ["# Generated by clankerpod-components: each component's [env] and env.sh.",
              "# Rewritten whenever a component changes; edits here are lost."]
     for c in comps:
         for k, v in c["env"].items():
@@ -674,18 +674,18 @@ def reconcile(rt: Runtime, boot: bool, reload: bool, warn, log) -> dict:
     owner = (rt.uid, rt.gid)
 
     # mise: one link per component's mise.toml, plus the image's own tools for
-    # every environment. Everything named agent-env-* (and the older 00-agent-env-*
+    # every environment. Everything named clankerpod-* (and the older 00-clankerpod-*
     # copies) belongs to this program; the user's own files are left alone.
     rt.mise_conf_d.mkdir(parents=True, exist_ok=True)
     chown_parents(rt.mise_conf_d, rt.home, owner)
-    mise_links = {f"agent-env-{c['name']}.toml": c["mise"] for c in comps if c["mise"]}
+    mise_links = {f"clankerpod-{c['name']}.toml": c["mise"] for c in comps if c["mise"]}
     if CORE_MISE_DIR.is_dir():
         for f in sorted(CORE_MISE_DIR.glob("*.toml")):
-            mise_links[f"agent-env--{f.stem}.toml"] = str(f)
+            mise_links[f"clankerpod--{f.stem}.toml"] = str(f)
     sync_links(rt.mise_conf_d, mise_links, owner,
-               lambda n: n.startswith("agent-env-") or n.startswith("00-agent-env-"))
+               lambda n: n.startswith("clankerpod-") or n.startswith("00-clankerpod-"))
 
-    # Commands: ~/.agent-env/bin is this program's alone.
+    # Commands: ~/.clankerpod/bin is this program's alone.
     bins = {cmd: str(Path(c["dir"]) / "bin" / cmd) for c in comps for cmd in c["bin"]}
     rt.bin_dir.parent.mkdir(parents=True, exist_ok=True)
     os.chown(rt.bin_dir.parent, *owner)
@@ -797,7 +797,7 @@ def start_component(comp: dict) -> None:
 
 def stop_component(comp: dict) -> None:
     if comp.get("daemons"):
-        pitchfork(["stop", *[f"agent-env-{comp['name']}/{d}" for d in comp["daemons"]]])
+        pitchfork(["stop", *[f"clankerpod-{comp['name']}/{d}" for d in comp["daemons"]]])
 
 
 def daemon_states() -> dict[str, str]:
@@ -934,7 +934,7 @@ def cmd_uninstall(rt: Runtime, name: str) -> int:
     link = rt.user_dir / name
     if not (link.is_symlink() or link.exists()):
         if name in rt.builtin_names:
-            raise ComponentError(f"{name} is built in; take it out of AGENT_ENV_COMPONENTS instead")
+            raise ComponentError(f"{name} is built in; take it out of CLANKERPOD_COMPONENTS instead")
         raise ComponentError(f"{name} is not installed")
     old = next((c for c in load_state()["components"] if c["name"] == name), None)
     if old and supervisor_running():
@@ -954,7 +954,7 @@ def cmd_list(rt: Runtime) -> int:
     for c in state["components"]:
         src = "built in" if c["source"] == "builtin" else c["dir"]
         if c["daemons"]:
-            ds = [f"{d} {states.get(f'agent-env-{c['name']}/{d}', 'not running')}" for d in c["daemons"]]
+            ds = [f"{d} {states.get(f'clankerpod-{c['name']}/{d}', 'not running')}" for d in c["daemons"]]
             status = ", ".join(ds)
         else:
             status = "no daemons"
@@ -1017,7 +1017,7 @@ def cmd_env_toml(rt: Runtime) -> int:
     return 0
 
 
-USAGE = """usage: agent-env component <command>
+USAGE = """usage: clankerpod component <command>
 
   install [folder] [--force]   install the component in folder (default: .)
   uninstall <name>             stop it and remove it
@@ -1034,10 +1034,10 @@ def main(argv: list[str]) -> int:
     rt = Runtime()
 
     def warn(msg: str) -> None:
-        print(f"\033[1;33m[agent-env] WARN\033[0m {msg}", file=sys.stderr)
+        print(f"\033[1;33m[clankerpod] WARN\033[0m {msg}", file=sys.stderr)
 
     def log(msg: str) -> None:
-        print(f"\033[1;34m[agent-env]\033[0m {msg}", file=sys.stderr)
+        print(f"\033[1;34m[clankerpod]\033[0m {msg}", file=sys.stderr)
 
     try:
         if cmd == "reconcile":
@@ -1051,7 +1051,7 @@ def main(argv: list[str]) -> int:
             return cmd_install(rt, folders[0] if folders else ".", force)
         if cmd == "uninstall":
             if len(rest) != 1:
-                raise ComponentError("usage: agent-env component uninstall <name>")
+                raise ComponentError("usage: clankerpod component uninstall <name>")
             return cmd_uninstall(rt, rest[0])
         if cmd == "check":
             return cmd_check(rt, rest[0] if rest else ".")

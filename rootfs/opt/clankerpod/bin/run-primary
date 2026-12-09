@@ -6,7 +6,7 @@
 # Runs in the dev user's own supervisor, which does not inherit the container's
 # environment, so everything comes from what the entrypoint published.
 set -euo pipefail
-env_file=/run/agent-env/env
+env_file=/run/clankerpod/env
 value() { sed -n "s/^$1=//p" "${env_file}" 2>/dev/null | head -1; }
 
 PRIMARY_PORT="$(value PRIMARY_PORT)"
@@ -14,6 +14,6 @@ export PRIMARY_PORT PORT="${PRIMARY_PORT}"
 workdir="$(value WORKSPACE_DIR)"
 cd "${workdir:-/workspace}"
 
-# Kept out of the env file, which `agent-env` sources as shell: a command line
+# Kept out of the env file, which `clankerpod` sources as shell: a command line
 # is the one value that cannot be trusted to survive that.
-exec bash -lc "$(cat /run/agent-env/primary-command)"
+exec bash -lc "$(cat /run/clankerpod/primary-command)"

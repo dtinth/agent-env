@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# The operator's startup scripts, in /etc/agent-env/provision.d, run as the dev
+# The operator's startup scripts, in /etc/clankerpod/provision.d, run as the dev
 # user before their supervisor starts (and so before any component's daemons).
 #
 # Each runs in a login shell, so the user's tools are on PATH, in name order, on
 # every start. A failure is reported and the next script runs: a flaky network
 # must never keep the environment from starting. The output goes to the
-# user-supervisor's log and to a file `agent-env logs provision` prints.
+# user-supervisor's log and to a file `clankerpod logs provision` prints.
 set -uo pipefail
 
-dir=/etc/agent-env/provision.d
-log="${HOME}/.local/state/agent-env/provision.log"
+dir=/etc/clankerpod/provision.d
+log="${HOME}/.local/state/clankerpod/provision.log"
 mkdir -p "$(dirname "${log}")"
 : > "${log}"
 
@@ -17,7 +17,7 @@ shopt -s nullglob
 scripts=("${dir}"/*)
 (( ${#scripts[@]} )) || exit 0
 
-workdir="$(sed -n 's/^WORKSPACE_DIR=//p' /run/agent-env/env 2>/dev/null | head -1)"
+workdir="$(sed -n 's/^WORKSPACE_DIR=//p' /run/clankerpod/env 2>/dev/null | head -1)"
 cd "${workdir:-/workspace}" 2>/dev/null || cd "${HOME}"
 
 for script in "${scripts[@]}"; do

@@ -21,7 +21,7 @@ export function App() {
     <div class="c-page">
       <header class="c-head">
         <h1>
-          <b>agent-env</b> configurator
+          <b>clankerpod</b> configurator
         </h1>
         <button class="c-import" onClick={() => setImporting(true)}>
           Import existing…
