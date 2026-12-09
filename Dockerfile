@@ -7,10 +7,10 @@
 #   * XFCE desktop on a virtual display, reachable over noVNC
 #   * ttyd, serving a login shell in the browser
 #   * Google or GitHub sign-in (oauth2-proxy) in front of all of it, via Caddy
-#   * mise as the language/tool manager; the preset's agent tools and
-#     agent-browser are installed through it into the home volume at start,
-#     not baked in
-#   * system Chromium, wired to the virtual display
+#   * mise as the language/tool manager; each component's agent tools are
+#     installed through it into the home volume at start, not baked in
+#   * system Chromium, wired to the virtual display (bring your own browser
+#     automation tool — nothing is installed by default)
 #
 FROM debian:trixie-slim
 
@@ -56,7 +56,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
       novnc websockify \
       # fonts
       fonts-noto-core fonts-noto-color-emoji fonts-dejavu-core \
-      # browser for agent-browser
+      # browser on the desktop, and for whatever browser tool you install
       chromium chromium-sandbox \
       # rootless docker: subuid mapping, its network and storage helpers.
       # Inert unless the docker component is listed.
@@ -272,23 +272,15 @@ RUN set -eux; \
     install -d -m 1777 /tmp/.X11-unix /tmp/.ICE-unix; \
     mkdir -p /home/${USER_NAME}/.config/opencode \
              /home/${USER_NAME}/.local/share/opencode \
-             /home/${USER_NAME}/.local/share/agent-browser \
-             /home/${USER_NAME}/.agent-browser \
              /home/${USER_NAME}/.local/bin \
              /home/${USER_NAME}/.ssh \
              /home/${USER_NAME}/Desktop; \
     chmod 700 /home/${USER_NAME}/.ssh; \
-    printf '%s\n' \
-      '{' \
-      '  "headed": true,' \
-      '  "executablePath": "/usr/bin/chromium",' \
-      '  "args": "--no-sandbox,--disable-dev-shm-usage,--disable-gpu"' \
-      '}' > /home/${USER_NAME}/.agent-browser/config.json; \
     chown -R ${USER_UID}:${USER_GID} /home/${USER_NAME}; \
     # A skeleton of just the state dirs, so mounting empty volumes over them
     # still behaves like a fresh install.
     mkdir -p /opt/clankerpod/skel; \
-    for p in .bashrc .profile .config .local .agent-browser; do \
+    for p in .bashrc .profile .config .local; do \
       [ -e "/home/${USER_NAME}/$p" ] || continue; \
       cp -a "/home/${USER_NAME}/$p" /opt/clankerpod/skel/; \
     done; \

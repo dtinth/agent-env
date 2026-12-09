@@ -1,0 +1,3 @@
+# Tools every environment gets, linked from here as clankerpod--<name>.toml.
+# None ship by default; drop a *.toml here (or in a FROM image) to install a
+# tool for every component. See docs/components.md.

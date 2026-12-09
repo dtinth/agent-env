@@ -32,7 +32,7 @@ const ENTRIES: Record<Component, Entry> = {
       <>
         Opens the XFCE desktop at <code>/~env/desktop</code> in the browser.
       </>,
-      "Headed agent-browser sessions show up here, so you can watch the agent work.",
+      "A headed Chromium (and whatever browser tool you drive it with) shows up here, so you can watch it work.",
     ],
   },
   "desktop-selkies": {
@@ -44,7 +44,7 @@ const ENTRIES: Record<Component, Entry> = {
       <>
         Opens the XFCE desktop at <code>/~env/desktop</code> in the browser.
       </>,
-      "Headed agent-browser sessions show up here, so you can watch the agent work.",
+      "A headed Chromium (and whatever browser tool you drive it with) shows up here, so you can watch it work.",
     ],
   },
   terminal: {

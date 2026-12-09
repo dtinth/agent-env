@@ -1,6 +1,6 @@
 namespace = "clankerpod-desktop"
 
-# The virtual display. It also backs headed Chromium for agent-browser.
+# The virtual display. It also backs any headed Chromium.
 [daemons.xvfb]
 run = "/opt/clankerpod/bin/run-xvfb"
 retry = true

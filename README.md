@@ -14,7 +14,7 @@ Behind one sign-in (Google, GitHub or basic auth) you get:
 - **`/`**: your app, or OpenCode's web UI with the `opencode` component
 - **`/~env/terminal`**, **`/~env/desktop`**, **`/~env/files`**: a shell, an XFCE desktop and a file manager in the browser
 - **`/pitchfork`**: a dashboard for your own daemons
-- **SSH and mosh**, plus agent-browser with a headed Chromium you can watch on the desktop
+- **SSH and mosh**, plus a headed Chromium on the desktop you can watch (bring your own browser-automation tool)
 
 ## Quick start
 

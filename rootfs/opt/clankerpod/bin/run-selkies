@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Selkies web desktop on the existing virtual display, loopback only.
 #
-# It attaches to the display Xvfb already serves, so XFCE and headed
-# agent-browser are visible to it exactly as they are to x11vnc. The gateway is
+# It attaches to the display Xvfb already serves, so XFCE and any headed
+# Chromium are visible to it exactly as they are to x11vnc. The gateway is
 # the only way in: Selkies' own login is off, it binds loopback, and it is
 # mounted under --subfolder so Caddy can pass the path through unchanged.
 set -euo pipefail
