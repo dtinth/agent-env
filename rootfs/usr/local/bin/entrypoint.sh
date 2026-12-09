@@ -517,6 +517,14 @@ time_retention = \"${LOG_RETENTION_DAYS}d\"
 
 pf_begin="# >>> clankerpod managed — rewritten on every start, edits here are lost >>>"
 pf_end="# <<< clankerpod managed <<<"
+# Before this project was renamed from agent-env to clankerpod the block was
+# fenced with these markers. We never write them, but we still strip a block
+# fenced with them, so a config.toml carried over on a home volume from the old
+# name upgrades cleanly instead of leaving its stale block behind to collide
+# with the new one (a duplicate [daemons.components], and the old block's
+# /opt/agent-env paths no longer exist).
+pf_legacy_begin="# >>> agent-env managed — rewritten on every start, edits here are lost >>>"
+pf_legacy_end="# <<< agent-env managed <<<"
 pf_block="${RUN_DIR}/primary-daemon.toml"
 pf_primary=""
 if [[ -n "${PRIMARY_COMMAND}" ]]; then
@@ -537,20 +545,26 @@ ${pf_begin}
 ${pf_primary}${pf_components}${pf_end}
 BLOCK
 
-python3 - "${user_pf_config}" "${pf_block}" "${pf_begin}" "${pf_end}" <<'MERGE'
+python3 - "${user_pf_config}" "${pf_block}" "${pf_begin}" "${pf_end}" \
+  "${pf_legacy_begin}" "${pf_legacy_end}" <<'MERGE'
 import pathlib, sys
 
-cfg, blk, begin, end = sys.argv[1:5]
+cfg, blk, begin, end, legacy_begin, legacy_end = sys.argv[1:7]
 path = pathlib.Path(cfg)
 block = pathlib.Path(blk).read_text().rstrip("\n") + "\n"
 
+# A managed block is fenced by the current markers, or by the legacy agent-env
+# ones a pre-rename config.toml still carries; strip either so the fresh block
+# below replaces it rather than being appended beside a stale one.
+begins = {begin, legacy_begin}
+ends = {end, legacy_end}
 kept, inside = [], False
 for line in (path.read_text().splitlines(keepends=True) if path.exists() else []):
     stripped = line.strip()
-    if stripped == begin:
+    if stripped in begins:
         inside = True
         continue
-    if stripped == end:
+    if stripped in ends:
         inside = False
         continue
     if not inside:
