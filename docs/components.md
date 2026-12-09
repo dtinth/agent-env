@@ -27,7 +27,7 @@ Choose them with one setting in your compose file:
 
 ```yaml
 environment:
-  AGENT_ENV_COMPONENTS: opencode,terminal,files,smb
+  CLANKERPOD_COMPONENTS: opencode,terminal,files,smb
 ```
 
 If you don't set it, you get `desktop,terminal,files`.
@@ -42,15 +42,15 @@ SSH, sign-in, and the `/~env/` index page are always there.
 
 ## Adding your own
 
-Components you write yourself are not listed in `AGENT_ENV_COMPONENTS`. Once
+Components you write yourself are not listed in `CLANKERPOD_COMPONENTS`. Once
 installed, they run every time the container starts, until you uninstall them.
 
-A component is a folder containing a file called `agent-env-component.toml`.
+A component is a folder containing a file called `clankerpod-component.toml`.
 Install it from inside that folder:
 
 ```bash
 cd ~/src/my-app
-agent-env component install .
+clankerpod component install .
 ```
 
 It starts right away; nothing needs restarting. Keep the folder wherever you
@@ -58,9 +58,9 @@ like, such as a git checkout in your home directory, and edit it in place.
 Installed components stay installed when you recreate the container.
 
 ```bash
-agent-env component list               # what is installed, and whether it is running
-agent-env component uninstall my-app   # stop it and remove it
-agent-env component check .            # find problems without installing
+clankerpod component list               # what is installed, and whether it is running
+clankerpod component uninstall my-app   # stop it and remove it
+clankerpod component check .            # find problems without installing
 ```
 
 `uninstall` stops the component's daemons and takes away its web page and
@@ -83,12 +83,12 @@ Here is a complete component that runs a small Python web app and shows it at
 
 ```
 my-app/
-├── agent-env-component.toml
+├── clankerpod-component.toml
 ├── pitchfork.toml
 └── run
 ```
 
-**`agent-env-component.toml`** describes it:
+**`clankerpod-component.toml`** describes it:
 
 ```toml
 name = "my-app"
@@ -103,7 +103,7 @@ port = 8000
 [pitchfork](https://pitchfork.jdx.dev) file:
 
 ```toml
-namespace = "agent-env-my-app"
+namespace = "clankerpod-my-app"
 
 [daemons.server]
 run = "./run"
@@ -123,14 +123,14 @@ exec python3 -m http.server 8000 --bind 127.0.0.1
 Install it, and `server` starts, the page appears at `/~env/my-app`, and it is
 listed on the `/~env/` index page.
 
-Only `agent-env-component.toml` is required. A component can be just tools
+Only `clankerpod-component.toml` is required. A component can be just tools
 (`mise.toml`), just commands (`bin/`), or just a link to something running
 elsewhere.
 
 `python3`, `node`, `git` and the usual command-line tools are already available.
 Add anything else with a [`mise.toml`](#the-other-files).
 
-### `agent-env-component.toml`
+### `clankerpod-component.toml`
 
 ```toml
 # Required. Lowercase letters, digits and dashes.
@@ -148,7 +148,7 @@ strip = true           # this is the default; see below
 start = "index.html"   # optional: the page /~env/my-app/ opens, if not its own
 
 # Optional, any number of them: links shown on the /~env/ index page and by
-# `agent-env urls`, for things that are not web pages.
+# `clankerpod urls`, for things that are not web pages.
 [[links]]
 label = "Connect from Files or Finder"
 url = "smb://{host}/workspace"
@@ -209,15 +209,15 @@ and so on. `run` is a shell command, run in your component's folder.
 - Daemons run as you (the `dev` user), not as root. They can still use any port,
   including low ones like 445: Docker allows that inside a container.
 - With `retry = true`, a daemon that exits is started again.
-- The file must contain the line `namespace = "agent-env-<name>"`, using the
-  `name` from `agent-env-component.toml`, before any `[daemons…]`. Your daemons
-  then appear as `agent-env-my-app/server`.
+- The file must contain the line `namespace = "clankerpod-<name>"`, using the
+  `name` from `clankerpod-component.toml`, before any `[daemons…]`. Your daemons
+  then appear as `clankerpod-my-app/server`.
 
 Manage them like any of your daemons, with no sudo:
 
 ```bash
-pitchfork logs -f agent-env-my-app/server
-pitchfork restart agent-env-my-app/server
+pitchfork logs -f clankerpod-my-app/server
+pitchfork restart clankerpod-my-app/server
 ```
 
 They also appear in the daemons dashboard at `/pitchfork`.
@@ -233,14 +233,14 @@ script**, and it goes into your `compose.yaml` for you. Change it there rather t
 the file, because running the configurator again writes it from your answers.
 
 By hand, supply them through your compose file's `configs` (Docker Compose 2.23.1
-or newer), into `/etc/agent-env/provision.d/`:
+or newer), into `/etc/clankerpod/provision.d/`:
 
 ```yaml
 services:
-  agent-env:
+  clankerpod:
     configs:
       - source: my-setup
-        target: /etc/agent-env/provision.d/10-my-setup
+        target: /etc/clankerpod/provision.d/10-my-setup
         mode: 0755
 
 configs:
@@ -253,13 +253,13 @@ configs:
       fi
       cd ~/src/my-app
       git pull --ff-only || true
-      agent-env component install .
+      clankerpod component install .
 ```
 
 - Scripts run as you (`dev`, home `/home/dev`), one at a time in name order
   (`10-…` before `20-…`), with your tools on `PATH`.
 - They run on **every** start, so write them to be safe to repeat: check before
-  creating things. `agent-env component install` is already safe to repeat.
+  creating things. `clankerpod component install` is already safe to repeat.
 - A component a script installs starts on that same start.
 - For a private repository, pass a token in through the compose file and use it
   in the clone URL. Compose reads `$` in `content` itself, so write `$$` for a
@@ -267,7 +267,7 @@ configs:
 
   ```yaml
   services:
-    agent-env:
+    clankerpod:
       environment:
         GIT_TOKEN: ${GIT_TOKEN}    # from your .env
   configs:
@@ -280,7 +280,7 @@ configs:
 - Edits to a script take effect when the container is recreated
   (`docker compose up -d`).
 - If a script fails (no network, say), the container still starts. Read what
-  happened with `agent-env logs provision`.
+  happened with `clankerpod logs provision`.
 
 A component installed by a script comes back at the next start even if you
 uninstalled it. To remove it for good, take it out of the script too.
@@ -290,24 +290,24 @@ uninstalled it. To remove it for good, take it out of the script too.
 Start with:
 
 ```bash
-agent-env component list
+clankerpod component list
 ```
 
 It shows each component, built-in or yours, with where it comes from and whether
 its daemons are running. Then:
 
 - **`install` refused the component.** It says why. Run
-  `agent-env component check .` to see every problem without installing, such as
+  `clankerpod component check .` to see every problem without installing, such as
   an invalid name, a missing or wrong `namespace`, a path or command already
   taken by another component, or a reserved name.
 - **A daemon is not running.** Read its output with
-  `pitchfork logs agent-env-<name>/<daemon>`. Common causes: `run` is not
+  `pitchfork logs clankerpod-<name>/<daemon>`. Common causes: `run` is not
   executable, the port is already in use, or the app listens on a different port
   from `ready_port`, so it never counts as ready.
 - **The page shows an error.** The app is not listening on the `[http]` port yet,
   or it listens on something other than `127.0.0.1`.
 - **A component from a startup script is missing.** Run
-  `agent-env logs provision` to see what the script did.
+  `clankerpod logs provision` to see what the script did.
 
 ## Putting it together
 
@@ -315,7 +315,7 @@ To give every new environment your own setup from the first start:
 
 1. Keep your component in its own repository.
 2. Add a startup script, as above, that clones it and runs
-   `agent-env component install .`.
+   `clankerpod component install .`.
 3. Start the container. The script installs your component as the environment
    starts, and updates it on every start after. If it doesn't appear,
-   `agent-env logs provision` says why.
+   `clankerpod logs provision` says why.

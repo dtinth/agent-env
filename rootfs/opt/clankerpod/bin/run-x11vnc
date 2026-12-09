@@ -44,7 +44,7 @@ if [[ -n "${VNC_PASSWORD:-}" ]]; then
 else
   args+=(-nopw)
   if [[ "${VNC_LISTEN_ALL:-false}" == "true" ]]; then
-    echo "[agent-env] WARN VNC_LISTEN_ALL is set, so the desktop is served on" \
+    echo "[clankerpod] WARN VNC_LISTEN_ALL is set, so the desktop is served on" \
       "every interface (0.0.0.0:5900) with no VNC password. Anyone who can" \
       "reach this host on 5900 gets full control of the desktop. Set" \
       "VNC_PASSWORD to gate it, or VNC_VIEW_ONLY=true for a read-only session." >&2

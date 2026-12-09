@@ -11,7 +11,7 @@
 # which a later change then unset — so oauth2-proxy got neither.
 set -uo pipefail
 
-IMAGE="${1:-agent-env:latest}"
+IMAGE="${1:-clankerpod:latest}"
 NAME="auth-matrix-$$"
 SECRET="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')"
 
@@ -27,7 +27,7 @@ try() {
   docker rm -f "${NAME}" >/dev/null 2>&1
   docker run -d --name "${NAME}" --shm-size=1g \
     -e PUBLIC_URL=https://example.invalid \
-    -e AGENT_ENV_COMPONENTS= \
+    -e CLANKERPOD_COMPONENTS= \
     "$@" "${IMAGE}" >/dev/null 2>&1
 
   local ready=0 i
@@ -91,13 +91,13 @@ args_for() {
   docker rm -f "${NAME}" >/dev/null 2>&1
   docker run -d --name "${NAME}" --shm-size=1g \
     -e PUBLIC_URL=https://example.invalid \
-    -e AGENT_ENV_COMPONENTS= \
+    -e CLANKERPOD_COMPONENTS= \
     -e AUTH_MODE=github -e GITHUB_CLIENT_ID=Iv1.a -e GITHUB_CLIENT_SECRET=ghs-a \
     "$@" "${IMAGE}" >/dev/null 2>&1
   local i
   for i in $(seq 1 24); do
-    if docker exec "${NAME}" test -r /run/agent-env/oauth2-proxy.args 2>/dev/null; then
-      docker exec "${NAME}" cat /run/agent-env/oauth2-proxy.args; break
+    if docker exec "${NAME}" test -r /run/clankerpod/oauth2-proxy.args 2>/dev/null; then
+      docker exec "${NAME}" cat /run/clankerpod/oauth2-proxy.args; break
     fi
     docker inspect -f '{{.State.Running}}' "${NAME}" 2>/dev/null | grep -q true || break
     sleep 2

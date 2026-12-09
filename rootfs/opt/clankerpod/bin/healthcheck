@@ -7,7 +7,7 @@
 # entrypoint actually decided.
 set -euo pipefail
 
-env_file=/run/agent-env/env
+env_file=/run/clankerpod/env
 value() { sed -n "s/^$1=//p" "${env_file}" 2>/dev/null | head -1; }
 
 gateway_port="$(value GATEWAY_PORT)"; gateway_port="${gateway_port:-${GATEWAY_PORT:-8080}}"
@@ -28,7 +28,7 @@ curl -fsS --max-time 4 "http://127.0.0.1:${gateway_port}/${health_path}" >/dev/n
 # components.json rather than the env file, because installing a component can
 # change it after boot.
 root_port="$(jq -r 'if .root.kind == "none" or .root.source == "user" then empty else .root.port end' \
-  /run/agent-env/components.json 2>/dev/null || true)"
+  /run/clankerpod/components.json 2>/dev/null || true)"
 if [[ -n "${root_port}" ]]; then
   exec 3<>"/dev/tcp/127.0.0.1/${root_port}"
 fi
@@ -38,6 +38,6 @@ fi
 # merely routed. Only the built-ins: one of the user's own that never comes up
 # is theirs to fix, and must not make an orchestrator restart the container.
 for port in $(jq -r '.components[] | select(.source == "builtin" and .http != null) | .http.port' \
-    /run/agent-env/components.json 2>/dev/null); do
+    /run/clankerpod/components.json 2>/dev/null); do
   exec 3<>"/dev/tcp/127.0.0.1/${port}"
 done

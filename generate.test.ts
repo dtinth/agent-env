@@ -68,15 +68,30 @@ test("compose.yaml carries the answers it was made from", () => {
   const compose = generate(answers, { randomSecret: fixed })["compose.yaml"];
   assertEquals(answersFromCompose(compose), answers);
   // Every $ on the line is doubled, so Compose reads each one literally.
-  const line = compose.split("\n").find((l) => l.startsWith("x-agent-env:"))!;
+  const line = compose.split("\n").find((l) => l.startsWith("x-clankerpod:"))!;
   assert(!/(^|[^$])\$([^$]|$)/.test(line.replace(/\$\$/g, "")), line);
   assert(line.includes("$$PORT"), line);
 });
 
 test("a compose.yaml without answers reads as none", () => {
   assertEquals(answersFromCompose("services: {}\n"), null);
-  assertEquals(answersFromCompose("x-agent-env: {not json}\n"), null);
-  assertEquals(answersFromCompose('x-agent-env: ["a list"]\n'), null);
+  assertEquals(answersFromCompose("x-clankerpod: {not json}\n"), null);
+  assertEquals(answersFromCompose('x-clankerpod: ["a list"]\n'), null);
+});
+
+test("the legacy x-agent-env key still imports (pre-rename compose)", () => {
+  const answers: Answers = {
+    ...BASIC,
+    components: ["desktop", "terminal", "files"],
+    primaryPort: 3000,
+    primaryCommand: "npm run dev -- --port $PORT # and $$ too",
+  };
+  const compose = generate(answers, { randomSecret: fixed })["compose.yaml"];
+  // A compose.yaml written before the rename carried the same mapping under the
+  // old key; swapping the key back is exactly what an upgrading user imports.
+  const legacy = compose.replace(/^x-clankerpod:/m, "x-agent-env:");
+  assert(legacy.includes("x-agent-env:"), legacy);
+  assertEquals(answersFromCompose(legacy), answers);
 });
 
 test("an existing .env keeps its secrets", () => {
@@ -217,19 +232,19 @@ test("with both bind-mounted, /workspace's owner wins and home needs a path", ()
 test("the components are always written out, in the image's order", () => {
   const compose = (a: Partial<Answers>) =>
     generate({ ...BASIC, ...a }, { randomSecret: fixed })["compose.yaml"];
-  assert(compose({}).includes('"AGENT_ENV_COMPONENTS=desktop,terminal,files,opencode"'));
+  assert(compose({}).includes('"CLANKERPOD_COMPONENTS=desktop,terminal,files,opencode"'));
   assert(
     compose({ components: ["files", "desktop-selkies"] }).includes(
-      '"AGENT_ENV_COMPONENTS=desktop-selkies,files"',
+      '"CLANKERPOD_COMPONENTS=desktop-selkies,files"',
     ),
   );
   // An empty list is an answer too: nothing but SSH, sign-in and /~env/.
-  assert(compose({ components: [] }).includes('"AGENT_ENV_COMPONENTS="'));
+  assert(compose({ components: [] }).includes('"CLANKERPOD_COMPONENTS="'));
 });
 
 test("the settings components replaced are never written, and an old .env loses them", () => {
   const existingEnv = [
-    "AGENT_ENV_PRESET=opencode",
+    "CLANKERPOD_PRESET=opencode",
     "DESKTOP_ENABLE=true",
     "DESKTOP_BACKEND=selkies",
     "TTYD_ENABLE=true",
@@ -278,7 +293,7 @@ test("version 1 answers become components", () => {
   assert(!("preset" in migrated) && !("rootlessDocker" in migrated));
   // A compose.yaml written by version 1 reads back in the new shape.
   const { components: _, ...rest } = BASIC;
-  const old = `x-agent-env: ${JSON.stringify({ ...rest, version: 1, preset: "opencode", desktopBackend: "selkies", rootlessDocker: true })}\n`;
+  const old = `x-clankerpod: ${JSON.stringify({ ...rest, version: 1, preset: "opencode", desktopBackend: "selkies", rootlessDocker: true })}\n`;
   assertEquals(answersFromCompose(old)?.components, [
     "desktop-selkies",
     "terminal",
@@ -295,7 +310,7 @@ test("the settings in an old .env say what was running", () => {
   assertEquals(from("TTYD_ENABLE=false\nDUFS_ENABLE=0\n"), ["desktop"]);
   assertEquals(from("DESKTOP_BACKEND=selkies\n"), ["desktop-selkies", "terminal", "files"]);
   assertEquals(from("DOCKER_ROOTLESS_ENABLE=true\n"), ["desktop", "terminal", "files", "docker"]);
-  assertEquals(from("AGENT_ENV_PRESET=opencode\n"), ["desktop", "terminal", "files", "opencode"]);
+  assertEquals(from("CLANKERPOD_PRESET=opencode\n"), ["desktop", "terminal", "files", "opencode"]);
   // A .env on its own is enough, with nothing else to go on.
   assertEquals(migrateAnswers({}, "TTYD_ENABLE=false\n").components, ["desktop", "files"]);
   // Neither: the answers are left alone, and the defaults apply.
@@ -331,7 +346,7 @@ test("the SMB share is allowed in every reachability, and never published", () =
   };
   assertEquals(validate(ts), []);
   const compose = generate(ts, { randomSecret: fixed })["compose.yaml"];
-  assert(compose.includes('"AGENT_ENV_COMPONENTS=files,smb"'));
+  assert(compose.includes('"CLANKERPOD_COMPONENTS=files,smb"'));
   assert(!compose.includes("445"), "published SMB");
   for (const [label, a] of [
     ["loopback", { ...BASIC, components: ["smb"] }],
@@ -624,11 +639,11 @@ const WG: Answers = {
 test("wireguard mode mirrors tailscale: a sidecar owns the netns, nothing else is published", () => {
   const out = generate(WG);
   const compose = out["compose.yaml"];
-  // The agent-env container shares the sidecar's namespace and has no ports.
+  // The clankerpod container shares the sidecar's namespace and has no ports.
   assert(compose.includes("network_mode: service:wireguard"));
-  const agentBlock = compose.slice(compose.indexOf("agent-env:"), compose.indexOf("wireguard:"));
-  assert(!/^\s+ports:/m.test(agentBlock), "agent-env declared ports alongside network_mode");
-  assert(!/^\s+hostname:/m.test(agentBlock), "agent-env took a hostname it cannot have");
+  const agentBlock = compose.slice(compose.indexOf("clankerpod:"), compose.indexOf("wireguard:"));
+  assert(!/^\s+ports:/m.test(agentBlock), "clankerpod declared ports alongside network_mode");
+  assert(!/^\s+hostname:/m.test(agentBlock), "clankerpod took a hostname it cannot have");
   // Only the sidecar publishes, and only the one UDP port peers dial.
   assert(compose.includes('- "51820:51820/udp"'));
   // The gateway is reached over the tunnel on the server's address.
@@ -637,9 +652,9 @@ test("wireguard mode mirrors tailscale: a sidecar owns the netns, nothing else i
 
 test("the server's private key is the one secret, carried into the inlined wg config", () => {
   const out = generate(WG);
-  // It is a sidecar key: never handed to the agent-env container.
+  // It is a sidecar key: never handed to the clankerpod container.
   const compose = out["compose.yaml"];
-  const agentBlock = compose.slice(compose.indexOf("agent-env:"), compose.indexOf("wireguard:"));
+  const agentBlock = compose.slice(compose.indexOf("clankerpod:"), compose.indexOf("wireguard:"));
   assert(!agentBlock.includes("WG_PRIVATE_KEY"), "the private key leaked into the container");
   // No placeholder in .env; compose fills it from .env into the wg config and
   // refuses to start until it is set.
@@ -716,13 +731,13 @@ test("a public domain on wireguard publishes TLS through the sidecar, ssh stays 
   assert(compose.includes("GATEWAY_TLS_DOMAIN=box.example.com"));
   assert(compose.includes("ACME_EMAIL=me@example.com"));
   // The sidecar — which owns the namespace — publishes 80 and 443 beside the
-  // UDP port; agent-env still declares none, and ssh is never published.
+  // UDP port; clankerpod still declares none, and ssh is never published.
   const sidecar = compose.slice(compose.indexOf("wireguard:"));
   assert(sidecar.includes('- "51820:51820/udp"'));
   assert(sidecar.includes('- "80:80"'));
   assert(sidecar.includes('- "443:443"'));
-  const agentBlock = compose.slice(compose.indexOf("agent-env:"), compose.indexOf("wireguard:"));
-  assert(!/^\s+ports:/m.test(agentBlock), "agent-env published ports it cannot");
+  const agentBlock = compose.slice(compose.indexOf("clankerpod:"), compose.indexOf("wireguard:"));
+  assert(!/^\s+ports:/m.test(agentBlock), "clankerpod published ports it cannot");
   assert(!compose.includes(':22"'), "ssh was published; it should stay on the tunnel");
 });
 
@@ -791,7 +806,7 @@ test("the startup script is mounted into provision.d, with every $ literal", () 
   const startupScript = 'echo "$HOME" ${USER}\n\n[ -d ~/src/x ] || git clone https://x ~/src/x';
   const compose = generate({ ...BASIC, startupScript }, { randomSecret: fixed })["compose.yaml"];
   assert(compose.includes("      - source: startup-script"), compose);
-  assert(compose.includes("        target: /etc/agent-env/provision.d/10-startup"), compose);
+  assert(compose.includes("        target: /etc/clankerpod/provision.d/10-startup"), compose);
   const block = compose.slice(compose.indexOf("  startup-script:\n"));
   assert(
     block.startsWith(
@@ -859,13 +874,13 @@ test("version-2 answers migrate onto the three axes", () => {
 
 test("ssh is its own axis: a host port rides the sidecar under a tunnel, off publishes nothing", () => {
   // A host SSH port alongside a WireGuard tunnel is published on the sidecar,
-  // which owns the namespace — not on the agent-env service.
+  // which owns the namespace — not on the clankerpod service.
   const forwarded = generate({ ...WG, ssh: "host-port", sshPort: 2222 })["compose.yaml"];
   const agentBlock = forwarded.slice(
-    forwarded.indexOf("agent-env:"),
+    forwarded.indexOf("clankerpod:"),
     forwarded.indexOf("wireguard:"),
   );
-  assert(!/^\s+ports:/m.test(agentBlock), "agent-env published ssh itself");
+  assert(!/^\s+ports:/m.test(agentBlock), "clankerpod published ssh itself");
   const sidecar = forwarded.slice(forwarded.indexOf("wireguard:"));
   assert(sidecar.includes('- "2222:22"'), "ssh host port not on the sidecar");
   assert(sidecar.includes("60000-60010"), "mosh range not on the sidecar");

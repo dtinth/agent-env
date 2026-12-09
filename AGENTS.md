@@ -11,14 +11,14 @@ moving parts:
 
 - `Dockerfile` — the image. Debian trixie, XFCE + noVNC, Chromium, mise, and
   four fetched static binaries (pitchfork, ttyd, oauth2-proxy, caddy).
-- `rootfs/opt/agent-env/components/` — the built-in components: what the
-  environment runs. Each is a directory with an `agent-env-component.toml` and a
+- `rootfs/opt/clankerpod/components/` — the built-in components: what the
+  environment runs. Each is a directory with an `clankerpod-component.toml` and a
   `pitchfork.toml`, and optionally `mise.toml`, `env.sh` and `run`;
-  `AGENT_ENV_COMPONENTS` picks which are on. The entrypoint knows nothing about
-  any one of them (OpenCode included): `rootfs/opt/agent-env/bin/agent-env-components`
+  `CLANKERPOD_COMPONENTS` picks which are on. The entrypoint knows nothing about
+  any one of them (OpenCode included): `rootfs/opt/clankerpod/bin/clankerpod-components`
   turns the enabled set into routes, the index, environment and mise links.
   Tools every environment gets (agent-browser) are separate, in
-  `rootfs/opt/agent-env/mise.d/`. [`docs/components.md`](docs/components.md) is
+  `rootfs/opt/clankerpod/mise.d/`. [`docs/components.md`](docs/components.md) is
   the user-facing guide, including writing your own.
 - `rootfs/` — everything baked into the image's filesystem. The entrypoint is
   `rootfs/usr/local/bin/entrypoint.sh`; it validates configuration, renders the
@@ -48,38 +48,38 @@ runs it three times, and all are worth reproducing — each covers a
 configuration the others cannot reach:
 
 ```bash
-docker build -t agent-env:smoke .
+docker build -t clankerpod:smoke .
 
 password="ci-$(openssl rand -hex 12)"
-docker run -d --name agent-env --shm-size=2g \
+docker run -d --name clankerpod --shm-size=2g \
   -p 8080:8080 -p 2222:22 \
   -e AUTH_MODE=basic -e "GATEWAY_PASSWORD=${password}" \
   -e PUBLIC_URL=http://localhost:8080 \
-  -e AGENT_ENV_COMPONENTS=opencode,desktop,terminal,files \
-  agent-env:smoke
+  -e CLANKERPOD_COMPONENTS=opencode,desktop,terminal,files \
+  clankerpod:smoke
 
 # Wait for the image's own HEALTHCHECK before testing anything. Give up on
 # unhealthy or exited rather than spinning — that is how a bad run presents,
 # and the logs are the whole diagnosis.
 for _ in $(seq 1 60); do
-  state=$(docker inspect -f '{{.State.Health.Status}}/{{.State.Status}}' agent-env)
+  state=$(docker inspect -f '{{.State.Health.Status}}/{{.State.Status}}' clankerpod)
   case "${state}" in
     healthy/*) break ;;
     unhealthy/*|*/exited|*/dead)
-      docker logs agent-env 2>&1 | tail -60; exit 1 ;;
+      docker logs clankerpod 2>&1 | tail -60; exit 1 ;;
   esac
   sleep 5
 done
-[ "$(docker inspect -f '{{.State.Health.Status}}' agent-env)" = healthy ] || {
-  echo "timed out waiting for healthy"; docker logs agent-env 2>&1 | tail -60; exit 1; }
+[ "$(docker inspect -f '{{.State.Health.Status}}' clankerpod)" = healthy ] || {
+  echo "timed out waiting for healthy"; docker logs clankerpod 2>&1 | tail -60; exit 1; }
 
-CONTAINER=agent-env ./scripts/smoke-test.sh http://localhost:8080 "dev:${password}"
+CONTAINER=clankerpod ./scripts/smoke-test.sh http://localhost:8080 "dev:${password}"
 ```
 
-The second run leaves `AGENT_ENV_COMPONENTS` unset (the default
+The second run leaves `CLANKERPOD_COMPONENTS` unset (the default
 `desktop,terminal,files`) on a different port and container name, and gives it a
 startup script and an oversized `*_FILE`:
-`-v "$PWD/scripts/smoke-provision.sh:/etc/agent-env/provision.d/10-smoke:ro"
+`-v "$PWD/scripts/smoke-provision.sh:/etc/clankerpod/provision.d/10-smoke:ro"
 -e SMOKE_OVERSIZE_FILE=/etc/ssl/certs/ca-certificates.crt`. The third is the
 defaults plus a supplied command (`-e 'PRIMARY_COMMAND=python3 -m http.server
 "$PORT" --bind 127.0.0.1' -e 'SMOKE_PRIMARY_EXPECT=Directory listing'`). See the
@@ -138,7 +138,7 @@ ARG SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt\
 ARG NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt\
 ARG DENO_CERT=/etc/ssl/certs/ca-certificates.crt' Dockerfile > /tmp/Dockerfile.ccr
 
-docker build -f /tmp/Dockerfile.ccr -t agent-env:smoke .
+docker build -f /tmp/Dockerfile.ccr -t clankerpod:smoke .
 
 rm -f ccr-ca-bundle.crt   # afterwards — never commit it
 ```
@@ -182,7 +182,7 @@ measures the file first and skips anything over 64KiB with a warning naming
 the variable:
 
 ```
-[agent-env] WARN SSL_CERT_FILE=... is 456896 bytes, over the 65536-byte limit
+[clankerpod] WARN SSL_CERT_FILE=... is 456896 bytes, over the 65536-byte limit
 for a file secret; not exporting SSL_CERT
 ```
 
@@ -202,7 +202,7 @@ starts:
 docker run -d ... \
   -v /root/.ccr/ca-bundle.crt:/tmp/ca.crt:ro \
   -e NODE_EXTRA_CA_CERTS=/tmp/ca.crt -e SSL_CERT_FILE=/tmp/ca.crt \
-  agent-env:smoke
+  clankerpod:smoke
 ```
 
 `SSL_CERT_FILE` is a `*_FILE` variable and the file is over the size limit, so
@@ -238,9 +238,9 @@ read back and migrated to these by `migrateAnswers`.
 
 | Boundary | What you get |
 |---|---|
-| **This machine** (`host`) | The agent-env container owns the network; its web ingress and SSH are the two choices below. |
+| **This machine** (`host`) | The clankerpod container owns the network; its web ingress and SSH are the two choices below. |
 | **A tailnet** (`tailscale`) | A Tailscale sidecar. The tailnet is the boundary; `tailscale serve` terminates TLS, and SSH and mosh work with nothing published. |
-| **A WireGuard tunnel** (`wireguard`) | A WireGuard sidecar, for a public-IP host that is not on a tailnet. agent-env shares the sidecar's namespace, so a peer reaches the gateway on the server's tunnel address (plain HTTP — the tunnel carries the encryption); only the sidecar's UDP `ListenPort` is published. The server's private key is the one secret (`.env`, `WG_PRIVATE_KEY`, interpolated into the inlined `wg0.conf`); the configurator generates every key and writes a `wireguard/<peer>.conf` for each peer. |
+| **A WireGuard tunnel** (`wireguard`) | A WireGuard sidecar, for a public-IP host that is not on a tailnet. clankerpod shares the sidecar's namespace, so a peer reaches the gateway on the server's tunnel address (plain HTTP — the tunnel carries the encryption); only the sidecar's UDP `ListenPort` is published. The server's private key is the one secret (`.env`, `WG_PRIVATE_KEY`, interpolated into the inlined `wg0.conf`); the configurator generates every key and writes a `wireguard/<peer>.conf` for each peer. |
 
 **Web ingress** (the host boundary; a shared namespace owns its own) — who
 terminates TLS (`tls`), and how the gateway's port is bound (`publish`):
@@ -248,7 +248,7 @@ terminates TLS (`tls`), and how the gateway's port is bound (`publish`):
 | Web ingress | What you get |
 |---|---|
 | **Loopback** (`tls: upstream`, `publish: loopback`) | Bound to `127.0.0.1:8080`. Reach it locally, or put your own TLS proxy in front and give its URL. |
-| **Public domain** (`tls: gateway`, `publish: public`) | The gateway Caddy terminates TLS itself and gets a Let's Encrypt certificate, on 443 unless you pick another port — no separate proxy, and 80 is published for ACME. The certificate lives on the state volume (`/var/lib/agent-env`), so it survives a recreate. That directory is `0700 root`, for the SSH host keys, so the entrypoint adds search permission (`o+x`) to it at every start: Caddy runs as `gateway` and has to pass through to reach `caddy/`, and a volume seeded by an earlier image keeps the old mode. The "domain" can be the host's IPv4 address, certified on Let's Encrypt's six-day `shortlived` profile; Google sign-in refuses an IP in its redirect URI, so a name like `203-0-113-7.sslip.io` is the way round that. |
+| **Public domain** (`tls: gateway`, `publish: public`) | The gateway Caddy terminates TLS itself and gets a Let's Encrypt certificate, on 443 unless you pick another port — no separate proxy, and 80 is published for ACME. The certificate lives on the state volume (`/var/lib/clankerpod`), so it survives a recreate. That directory is `0700 root`, for the SSH host keys, so the entrypoint adds search permission (`o+x`) to it at every start: Caddy runs as `gateway` and has to pass through to reach `caddy/`, and a volume seeded by an earlier image keeps the old mode. The "domain" can be the host's IPv4 address, certified on Let's Encrypt's six-day `shortlived` profile; Google sign-in refuses an IP in its redirect URI, so a name like `203-0-113-7.sslip.io` is the way round that. |
 | **Behind a platform** (`tls: upstream`, `publish: expose`) | For Dokploy, Coolify and the like. No ports are published; `expose:` lists 8080 for the platform's proxy, and you give the URL it serves. |
 
 A **WireGuard** boundary optionally takes a public domain too (`tls` becomes
@@ -286,7 +286,7 @@ wrong. It also does the things that are tedious by hand and easy to forget:
   the image refuses to start without one, so there is nothing to generate.
 - Defaults authentication to Google sign-in for a world-reachable endpoint and
   to basic auth otherwise.
-- Writes `AGENT_ENV_COMPONENTS` every time, even when it is the default, so a
+- Writes `CLANKERPOD_COMPONENTS` every time, even when it is the default, so a
   later image's default never changes what a deployment runs. It refuses
   `desktop` with `desktop-selkies`, and `desktop-selkies` on plain HTTP to
   anything but localhost. It never publishes `smb`'s port 445 (a file share
@@ -298,13 +298,13 @@ wrong. It also does the things that are tedious by hand and easy to forget:
 - Publishes `:80` alongside the HTTPS port whenever the gateway owns TLS
   (`tls: gateway`), because ACME only ever validates on 80 or 443, and the
   HTTPS port may be neither.
-- Names the deployment (`agent-env` unless you say otherwise). The name is the
+- Names the deployment (`clankerpod` unless you say otherwise). The name is the
   Compose project, so two deployments on one host need different names, or the
   second takes over the first's containers and volumes. It is also the
   container's hostname, and so the shell prompt's, except under Tailscale, where
   the sidecar's hostname applies. The host ports must differ too.
 - Optionally limits memory, swap and CPU (`mem_limit`, `memswap_limit`,
-  `cpus` on the agent-env service), for a shared host. They cover everything
+  `cpus` on the clankerpod service), for a shared host. They cover everything
   in the container, rootless Docker's containers included; past the memory the
   kernel kills the largest process and its supervisor restarts it. Swap is asked
   as an amount *on top of* the memory, since Docker counts `memswap_limit` as the
@@ -314,9 +314,9 @@ wrong. It also does the things that are tedious by hand and easy to forget:
   with a warning. Disk is not limited: Compose has no way to cap a volume, so
   that has to come from the filesystem the volumes or host directories live on.
 - Takes a startup script, which it mounts at
-  `/etc/agent-env/provision.d/10-startup` (see [Components](docs/components.md)).
+  `/etc/clankerpod/provision.d/10-startup` (see [Components](docs/components.md)).
   It is how components of your own get installed: a clone and an
-  `agent-env component install`. The browser has a box for it; `setup.ts` keeps
+  `clankerpod component install`. The browser has a box for it; `setup.ts` keeps
   the one from last time, or takes `startupScript` from an `--answers` file,
   since a prompt is no place to type a script.
 
@@ -332,17 +332,17 @@ that both the wizard and the configurator call.
 **Re-running it is the point.** It reads back what it wrote, offers those as the
 defaults, and keeps the secrets already in `.env` — so it upgrades a deployment
 as well as creating one. The answers ride in `compose.yaml` itself, on one
-`x-agent-env:` line at the end: Compose ignores `x-` keys, and the value is JSON,
+`x-clankerpod:` line at the end: Compose ignores `x-` keys, and the value is JSON,
 which YAML reads as-is, so reading it back needs no YAML parser. Keep it on one
 line if you edit the file. A deployment from before this has its answers in
-`agent-env.setup.json` instead; that is still read, and the wizard then says the
+`clankerpod.setup.json` instead; that is still read, and the wizard then says the
 file can go.
 
 In the browser, **Import existing…** in the header does the same: give it your
-`compose.yaml` (or an old `agent-env.setup.json`) and `.env`.
+`compose.yaml` (or an old `clankerpod.setup.json`) and `.env`.
 
 ```bash
-node setup.ts --out ~/agent-env-deploy   # again, later: answers pre-filled, secrets kept
+node setup.ts --out ~/clankerpod-deploy   # again, later: answers pre-filled, secrets kept
 ```
 
 `.env.example` stays the reference for the fifty-odd keys it does not ask about;
@@ -462,7 +462,7 @@ make this table wrong.
 ### Components, and what lives at `/`
 
 What the environment runs is a set of **components**. A component is a directory
-with an `agent-env-component.toml` (its name, title, optional web route, links
+with an `clankerpod-component.toml` (its name, title, optional web route, links
 and `[env]`) and usually a `pitchfork.toml` (its daemons), plus optionally a
 `mise.toml` (tools), an `env.sh` (sourced by login shells), `bin/` (commands) and
 a `run` script. The entrypoint knows nothing about any particular one, OpenCode
@@ -470,8 +470,8 @@ included. [`docs/components.md`](docs/components.md) is the user-facing guide to
 choosing them and writing your own; this section is how they are wired.
 
 The built-in ones are in
-[`rootfs/opt/agent-env/components`](rootfs/opt/agent-env/components), and
-`AGENT_ENV_COMPONENTS` picks them:
+[`rootfs/opt/clankerpod/components`](rootfs/opt/clankerpod/components), and
+`CLANKERPOD_COMPONENTS` picks them:
 
 | Component | What | Where |
 |---|---|---|
@@ -483,45 +483,45 @@ The built-in ones are in
 | `docker` | a rootless Docker engine of your own; see [Docker inside the container](#docker-inside-the-container) | — |
 | `smb` | the workspace over SMB, as `dev`, on port 445; see [The SMB share](#the-smb-share) | `smb://<host>/workspace` |
 
-Unset, `AGENT_ENV_COMPONENTS` is `desktop,terminal,files`. Set, it *replaces*
+Unset, `CLANKERPOD_COMPONENTS` is `desktop,terminal,files`. Set, it *replaces*
 that list rather than adding to it — so OpenCode with the defaults is
 `opencode,desktop,terminal,files` — and set but empty means none at all. An
 unknown name, or two components claiming the same path, refuses to start.
 SSH, sign-in, the `/~env/` index and `/pitchfork` are not components; they are
 always there.
 
-The user's own components are links in `~/.agent-env/components/<name>`, made by
-`agent-env component install`. They are on for as long as they are there, and
-are not listed in `AGENT_ENV_COMPONENTS`. A broken one is skipped with a warning
+The user's own components are links in `~/.clankerpod/components/<name>`, made by
+`clankerpod component install`. They are on for as long as they are there, and
+are not listed in `CLANKERPOD_COMPONENTS`. A broken one is skipped with a warning
 rather than stopping the container; a broken built-in, which the operator asked
 for by name, is fatal.
 
-The settings this replaced are refused, not ignored: `AGENT_ENV_PRESET`,
+The settings this replaced are refused, not ignored: `CLANKERPOD_PRESET`,
 `DESKTOP_ENABLE`, `DESKTOP_BACKEND`, `TTYD_ENABLE`, `DUFS_ENABLE` and
 `DOCKER_ROOTLESS_ENABLE` each stop the container at startup, printing the
-`AGENT_ENV_COMPONENTS` value that means the same thing. Silently dropping one
+`CLANKERPOD_COMPONENTS` value that means the same thing. Silently dropping one
 would turn off something the operator asked for — OpenCode, say — with no sign
 of why. The services' ports and paths are no longer settings either
 (`DUFS_PATH`, `TTYD_PORT` and the like): each is fixed in its component's files.
 
 #### One record, every reader
 
-`rootfs/opt/agent-env/bin/agent-env-components` (standard-library Python, since
+`rootfs/opt/clankerpod/bin/clankerpod-components` (standard-library Python, since
 it runs before mise has installed anything) is the reconciler. The entrypoint
 runs `reconcile --boot` as root before anything starts, and
-`agent-env component install` and `uninstall` run the same code under sudo
+`clankerpod component install` and `uninstall` run the same code under sudo
 later. From the enabled set it writes:
 
 | File | For |
 |---|---|
-| `/run/agent-env/components.json` | what is enabled and what serves `/`, for the healthcheck, `agent-env urls` and the smoke test |
-| `/run/agent-env/caddy/{routes,root,errors}.caddy` | imported by the Caddyfile |
-| `/opt/agent-env/web/index.html` | the `/~env/` index |
-| `/etc/environment`, `/etc/profile.d/98-agent-env-components.sh` | each component's `[env]`, and its `env.sh` |
-| `~/.config/mise/conf.d/agent-env-<name>.toml` | links to each component's `mise.toml` |
-| `~/.agent-env/bin/<command>` | links to each component's `bin/` entries |
+| `/run/clankerpod/components.json` | what is enabled and what serves `/`, for the healthcheck, `clankerpod urls` and the smoke test |
+| `/run/clankerpod/caddy/{routes,root,errors}.caddy` | imported by the Caddyfile |
+| `/opt/clankerpod/web/index.html` | the `/~env/` index |
+| `/etc/environment`, `/etc/profile.d/98-clankerpod-components.sh` | each component's `[env]`, and its `env.sh` |
+| `~/.config/mise/conf.d/clankerpod-<name>.toml` | links to each component's `mise.toml` |
+| `~/.clankerpod/bin/<command>` | links to each component's `bin/` entries |
 
-So the index, `agent-env urls` and the routes cannot disagree about what is
+So the index, `clankerpod urls` and the routes cannot disagree about what is
 running: they are rendered from the same record. Installing a component at
 runtime rewrites the imports, validates the Caddyfile (putting the old imports
 back if it is rejected) and reloads Caddy through its admin socket — no restart.
@@ -535,7 +535,7 @@ Exactly one of these, in this order:
 2. **`PRIMARY_COMMAND`**, run under a login shell in the workspace as the dev
    user, in their own supervisor as the `primary` daemon, with the port
    (`PRIMARY_PORT`, default `3000`) in `$PORT`. It is restarted if it exits, and
-   `agent-env logs primary` follows it. Together with the `opencode` component it
+   `clankerpod logs primary` follows it. Together with the `opencode` component it
    is refused at startup: both would want `/`.
 3. **Whatever you run on `PRIMARY_PORT` yourself.**
 
@@ -577,7 +577,7 @@ the system supervisor's `[env]`: there it would reach oauth2-proxy, which reads
 `OAUTH2_PROXY_*` as configuration, and Caddy. `env.sh` is for values
 that have to be computed, and only login shells source it. A component may not
 set the environment's own plumbing (`PATH`, `HOME`, `DISPLAY`, the `MISE_*` and
-`PITCHFORK_*` directories and so on). `~/.agent-env/bin`, where the components'
+`PITCHFORK_*` directories and so on). `~/.clankerpod/bin`, where the components'
 commands are linked, is first on `PATH` everywhere, so a command there may not
 share a name with one of the system's (`sudo`, `pitchfork`, anything in
 `/usr/bin` and the like).
@@ -585,7 +585,7 @@ share a name with one of the system's (`sudo`, `pitchfork`, anything in
 ### How the OpenCode server itself is protected
 
 The `opencode` component runs two things as one daemon,
-`agent-env-opencode/server` in the user's supervisor: `opencode serve --service`
+`clankerpod-opencode/server` in the user's supervisor: `opencode serve --service`
 on `127.0.0.1:4096`, and a small Caddy on `127.0.0.1:4097` in front of it. The
 gateway routes `/` to 4097. `--service` registers the server as OpenCode's
 shared service, so the `opencode` CLI's default discovery finds it instead of
@@ -620,17 +620,17 @@ so the share is reachable over it; anywhere else each Compose project has its
 own network, and reaching it is yours to arrange (forward 445 to the container
 on a network you trust). Sign in as `dev`, with `SMB_PASSWORD` if it is set, or else a
 password generated on first start and kept in
-`~/.local/state/agent-env/smb-password`, so a device that saved it keeps working.
-The address and the password are on `/~env/` and in `agent-env urls`. Samba's
+`~/.local/state/clankerpod/smb-password`, so a device that saved it keeps working.
+The address and the password are on `/~env/` and in `clankerpod urls`. Samba's
 own state, its password database included, is under
-`~/.local/state/agent-env/smb`.
+`~/.local/state/clankerpod/smb`.
 
 ### SSH host keys
 
 The image ships **no** host keys — Debian's `openssh-server` generates them at
 package-install time, so leaving them in would give every deployment, and
 anyone who pulled the image, the same private key. The entrypoint generates a
-set on first start instead, under `/var/lib/agent-env/ssh`.
+set on first start instead, under `/var/lib/clankerpod/ssh`.
 
 **Mount a volume there.** Otherwise the keys live in the container's writable
 layer: fine across `restart`, gone the moment you recreate the container to pick
@@ -639,11 +639,11 @@ warning. The entrypoint says so loudly if that directory is not a mount.
 
 ```yaml
 volumes:
-  - agent-env-state:/var/lib/agent-env
+  - clankerpod-state:/var/lib/clankerpod
 ```
 
 With that volume the fingerprint survives both a restart and an image update;
-`agent-env` logs which it did (`generated`/`reusing`) and prints the
+`clankerpod` logs which it did (`generated`/`reusing`) and prints the
 fingerprint at every boot.
 
 ### Who runs as what
@@ -708,7 +708,7 @@ See [`.env.example`](.env.example) for the annotated list. The essentials:
 | `GITHUB_USERS` / `GITHUB_ORG` / `GITHUB_TEAM` | — | The `github` allow list; at least one, or an `ALLOWED_EMAIL*` |
 | `ALLOWED_EMAILS`, `ALLOWED_EMAIL_DOMAINS` | — | Who may sign in |
 | `OAUTH2_PROXY_COOKIE_SECRET` | generated | Set it to survive restarts cleanly |
-| `AGENT_ENV_COMPONENTS` | `desktop,terminal,files` | The built-in components to run; setting it replaces the list (see [Components](#components-and-what-lives-at-)) |
+| `CLANKERPOD_COMPONENTS` | `desktop,terminal,files` | The built-in components to run; setting it replaces the list (see [Components](#components-and-what-lives-at-)) |
 | `PRIMARY_COMMAND` | — | A command to run and supervise at `/`, with the port in `$PORT`; not with `opencode` |
 | `WORKSPACE_DIR` | `/workspace` | Where the agent, terminals and file manager start |
 | `PRIMARY_PORT` | `3000` | The port `/` proxies to when no component serves it |
@@ -723,7 +723,7 @@ See [`.env.example`](.env.example) for the annotated list. The essentials:
 | `DUFS_ROOT`, `DUFS_ARGS` | `/workspace`, — | What the file manager serves, and extra dufs flags |
 | `SMB_PASSWORD` | generated | The `smb` component's password for `dev` |
 | `PROVISION_TIMEOUT` | `900` | Seconds each [startup script](#startup-scripts) may take |
-| `AGENT_ENV_STATE_DIR` | `/var/lib/agent-env` | Where the SSH host keys are kept |
+| `CLANKERPOD_STATE_DIR` | `/var/lib/clankerpod` | Where the SSH host keys are kept |
 | `X_TCP_ENABLE` | `false` | Let the display accept TCP (still cookie-gated) |
 | `TZ`, `PUID`, `PGID` | `UTC`, `1000`, `1000` | Timezone and uid/gid remapping |
 
@@ -783,18 +783,18 @@ You can also drop a config in without rebuilding:
 ## Operating it
 
 ```bash
-docker exec -it agent-env agent-env status      # state of every service
-docker exec -it agent-env agent-env urls        # what this container serves
-docker exec -it agent-env agent-env logs caddy  # follow one service
-docker exec -it agent-env agent-env logs provision  # what the startup scripts did
-docker exec -it agent-env agent-env top         # pitchfork's interactive dashboard
-docker exec -it agent-env agent-env config      # the rendered gateway config
-docker exec -it agent-env agent-env daemons     # the rendered daemon definitions
-docker exec -it agent-env agent-env restart primary  # PRIMARY_COMMAND
-docker exec -it agent-env agent-env component list  # components, and whether they run
+docker exec -it clankerpod clankerpod status      # state of every service
+docker exec -it clankerpod clankerpod urls        # what this container serves
+docker exec -it clankerpod clankerpod logs caddy  # follow one service
+docker exec -it clankerpod clankerpod logs provision  # what the startup scripts did
+docker exec -it clankerpod clankerpod top         # pitchfork's interactive dashboard
+docker exec -it clankerpod clankerpod config      # the rendered gateway config
+docker exec -it clankerpod clankerpod daemons     # the rendered daemon definitions
+docker exec -it clankerpod clankerpod restart primary  # PRIMARY_COMMAND
+docker exec -it clankerpod clankerpod component list  # components, and whether they run
 ```
 
-`agent-env component install|uninstall|list|check` manages components; see
+`clankerpod component install|uninstall|list|check` manages components; see
 [`docs/components.md`](docs/components.md). With the `opencode` component,
 `opencode` in a login shell (the browser terminal, or SSH) attaches the TUI to
 the shared server, and `$OPENCODE_SERVER_PASSWORD` is its password.
@@ -825,28 +825,28 @@ Daemons declare what they need rather than guessing at timing, as in the
 
 ```toml
 [daemons.x11vnc]
-run = "/opt/agent-env/bin/run-x11vnc"
+run = "/opt/clankerpod/bin/run-x11vnc"
 depends = ["xvfb"]        # start ordering, resolved topologically
 ready_port = 5900         # "up" means the port answers
 retry = true
 ```
 
-`agent-env` is the way in for system services: it sets the system supervisor's
+`clankerpod` is the way in for system services: it sets the system supervisor's
 directories and sudos into it for you. A bare `pitchfork` resolves to the
 *invoking user's* supervisor, which is the point — but it means
 `docker exec <container> pitchfork list` looks at the dev user's supervisor and
-fails on permissions. Use `agent-env status` there.
+fails on permissions. Use `clankerpod status` there.
 
 pitchfork captures each daemon's output into its own log store, which is what
-`agent-env logs` and `pitchfork logs` read. A small `zz-log-forward` daemon also
-streams both supervisors' output to PID 1's stdout, so `docker logs -f agent-env`
+`clankerpod logs` and `pitchfork logs` read. A small `zz-log-forward` daemon also
+streams both supervisors' output to PID 1's stdout, so `docker logs -f clankerpod`
 and your log driver still see the lot, prefixed with `[global/<daemon>]` for the
-system's and `[agent-env-<component>/<daemon>]` for the components'. The user's
+system's and `[clankerpod-<component>/<daemon>]` for the components'. The user's
 set of daemons grows after boot (components start once the supervisor is up, and
 can be installed at any time), so the forwarder notices new ones and follows them
 too.
 
-The container's `HEALTHCHECK` (`/opt/agent-env/bin/healthcheck`) probes the
+The container's `HEALTHCHECK` (`/opt/clankerpod/bin/healthcheck`) probes the
 gateway; whatever serves `/`, when the container supervises it (a component, or
 `PRIMARY_COMMAND`); and the web port of every enabled *built-in* component, so
 "healthy" means the desktop, terminal and file manager are actually up rather
@@ -875,23 +875,23 @@ logs — so `pitchfork` as `dev` means *your* daemons and can't touch the
 container's.
 
 **Every component's daemons run there**, as `dev`, each under its component's
-namespace: `agent-env-desktop/xvfb`, `agent-env-desktop/session`,
-`agent-env-desktop/x11vnc`, `agent-env-desktop/novnc`, `agent-env-terminal/ttyd`,
-`agent-env-files/dufs`, `agent-env-opencode/server`, `agent-env-docker/dockerd`,
-`agent-env-smb/smbd`, and yours alongside. So does `PRIMARY_COMMAND`, as
+namespace: `clankerpod-desktop/xvfb`, `clankerpod-desktop/session`,
+`clankerpod-desktop/x11vnc`, `clankerpod-desktop/novnc`, `clankerpod-terminal/ttyd`,
+`clankerpod-files/dufs`, `clankerpod-opencode/server`, `clankerpod-docker/dockerd`,
+`clankerpod-smb/smbd`, and yours alongside. So does `PRIMARY_COMMAND`, as
 `primary`. They are the things you are here to use rather than the plumbing, so
 you can restart them, read their logs and watch their memory without sudo — from
 the terminal, or from pitchfork's web UI at `<PUBLIC_URL>/pitchfork`:
 
 ```bash
-pitchfork restart agent-env-opencode/server      # no sudo
-pitchfork logs -f agent-env-opencode/server
+pitchfork restart clankerpod-opencode/server      # no sudo
+pitchfork logs -f clankerpod-opencode/server
 ```
 
 The supervisor's config, `~/.config/pitchfork/config.toml`, ends in a managed
 block rewritten on every start, so an existing config volume picks up changes.
 It holds `primary`, when `PRIMARY_COMMAND` is set, and a boot daemon,
-`components`, that runs `agent-env-components start-all` once the supervisor is
+`components`, that runs `clankerpod-components start-all` once the supervisor is
 up: it starts each component's daemons from that component's own
 `pitchfork.toml`, one at a time with dependencies first, and then exits. Anything
 you put above that block is yours and is left alone.
@@ -916,8 +916,8 @@ retry = true
 $ pitchfork start api
 $ pitchfork list
 global/api                  running
-agent-env-terminal/ttyd     running
-agent-env-files/dufs        running
+clankerpod-terminal/ttyd     running
+clankerpod-files/dufs        running
 $ pitchfork logs -f api
 $ pitchfork tui                # the same dashboard, in the terminal
 ```
@@ -934,8 +934,8 @@ Project daemons are usually better off in a `pitchfork.toml` next to your code �
 `/workspace/pitchfork.toml` is on a volume, so it survives a rebuild, and
 `pitchfork start -l` starts everything in it.
 
-`agent-env status` shows both tables at once. The `agent-env` commands that touch
-system services sudo into root for you; `agent-env mine` lists just yours.
+`clankerpod status` shows both tables at once. The `clankerpod` commands that touch
+system services sudo into root for you; `clankerpod mine` lists just yours.
 
 Set `USER_SUPERVISOR_ENABLE=false` if you don't want the user supervisor running
 at boot — you can still start one on demand. Nothing then starts the components'
@@ -951,7 +951,7 @@ Two details worth knowing if you go poking at this:
 - `/etc/pitchfork/config.toml` is deliberately left empty. pitchfork reads it as
   the system-wide config layer for *every* supervisor, and a root-only file
   there is fatal for an unprivileged one — so the system supervisor keeps its
-  config in `/opt/agent-env/pitchfork` instead.
+  config in `/opt/clankerpod/pitchfork` instead.
 - `/tmp/fslock` is pre-created mode 1777. pitchfork locks there, and whichever
   supervisor started first would otherwise own the directory and shut everyone
   else out.
@@ -979,7 +979,7 @@ to `en_US.UTF-8` or `C.UTF-8`, or generate the one you want in your own
 `FROM` image.
 
 A browser terminal (ttyd) or a mosh session is remote, but — unlike SSH —
-nothing sets `SSH_CONNECTION` in it. `/etc/profile.d/50-agent-env-remote.sh`
+nothing sets `SSH_CONNECTION` in it. `/etc/profile.d/50-clankerpod-remote.sh`
 sets a placeholder one when a login shell's ancestor process is `ttyd` or
 `mosh-server`, so tools that tell remote from local behave as they would over
 SSH. The case that prompted it: Claude Code's TUI copies drag-selected text with
@@ -992,21 +992,21 @@ desktop terminal has neither ancestor, so only ttyd and mosh are marked — and
 
 ### Startup scripts
 
-Executables in `/etc/agent-env/provision.d/` — supplied through compose
+Executables in `/etc/clankerpod/provision.d/` — supplied through compose
 `configs:` — run on every start, before the user's supervisor and so before any
-component's daemons: `run-user-supervisor` runs `/opt/agent-env/bin/provision`
+component's daemons: `run-user-supervisor` runs `/opt/clankerpod/bin/provision`
 first. They run as `dev` in a login shell, in the workspace, one at a time in
 name order, each through `bash` so a config mounted without its executable bit
 still runs. Each gets `PROVISION_TIMEOUT` seconds (default 900); a failure or a
 timeout is logged and the next one runs, because a flaky network must never keep
 the environment from starting. Their output goes to the user-supervisor's log and
-to `~/.local/state/agent-env/provision.log`, which `agent-env logs provision`
+to `~/.local/state/clankerpod/provision.log`, which `clankerpod logs provision`
 prints. [`docs/components.md`](docs/components.md#setting-things-up-when-the-container-starts)
 has the compose snippet and how to write them.
 
 ### Docker inside the container
 
-Off by default. Add the `docker` component (`AGENT_ENV_COMPONENTS=desktop,terminal,files,docker`)
+Off by default. Add the `docker` component (`CLANKERPOD_COMPONENTS=desktop,terminal,files,docker`)
 and the dev user gets their own **rootless Docker engine**, supervised alongside
 their other daemons — so an agent can bring up Postgres, Redis or anything else
 in a container without being handed the host's docker socket:
@@ -1014,7 +1014,7 @@ in a container without being handed the host's docker socket:
 ```bash
 docker compose up -d          # the plugin is in the image
 docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=secret postgres:17
-pitchfork logs -f agent-env-docker/dockerd     # it is your daemon; no sudo
+pitchfork logs -f clankerpod-docker/dockerd     # it is your daemon; no sudo
 ```
 
 `DOCKER_HOST` is set for you, images land on the home volume so they survive a
@@ -1039,13 +1039,13 @@ components with a warning and carries on, rather than crash-looping something
 that cannot work.
 
 ```bash
-docker run -d --name agent-env --shm-size=2g \
+docker run -d --name clankerpod --shm-size=2g \
   --cap-add SYS_ADMIN \
   --security-opt seccomp=unconfined \
   --security-opt apparmor=unconfined \
   --security-opt systempaths=unconfined \
   --device /dev/net/tun \
-  -e AGENT_ENV_COMPONENTS=desktop,terminal,files,docker \
+  -e CLANKERPOD_COMPONENTS=desktop,terminal,files,docker \
   ...
 ```
 
@@ -1104,7 +1104,7 @@ mosh -p 60000:60010 --ssh="ssh -p 2222" dev@host
 
 The image `EXPOSE`s `60000-60010/udp` and compose publishes the same range
 (`HOST_MOSH_PORTS` to change it). One port per concurrent session, so widen the
-range if you want more than ten. `agent-env urls` prints the exact command.
+range if you want more than ten. `clankerpod urls` prints the exact command.
 
 ### Volumes
 
@@ -1112,7 +1112,7 @@ range if you want more than ten. `agent-env urls` prints the exact command.
 |---|---|
 | `/workspace` | your code |
 | `/home/dev` | **everything else you accumulate** — see below |
-| `/var/lib/agent-env` | generated SSH host keys |
+| `/var/lib/clankerpod` | generated SSH host keys |
 
 Three volumes, and you want all three. The home directory is the one that is
 easy to under-mount and regret: it holds OpenCode sessions and provider logins,
@@ -1147,21 +1147,21 @@ start the entrypoint installs what they declare and runs `mise upgrade` on each
 tool:
 
 - **Every environment:** each file in
-  [`rootfs/opt/agent-env/mise.d`](rootfs/opt/agent-env/mise.d), as
-  `agent-env--<name>.toml`. Today that is `agent-browser`, so a browser works
+  [`rootfs/opt/clankerpod/mise.d`](rootfs/opt/clankerpod/mise.d), as
+  `clankerpod--<name>.toml`. Today that is `agent-browser`, so a browser works
   the same way whichever components you chose.
-- **Each enabled component:** its own `mise.toml`, as `agent-env-<name>.toml` —
+- **Each enabled component:** its own `mise.toml`, as `clankerpod-<name>.toml` —
   for `opencode`, `"npm:@opencode/cli" = { version = "latest", allow_builds = [...] }`.
   A component of your own gets the same treatment, and its tools are installed
   when you install it.
 
-They are links, not copies, and every `agent-env-*` file in that directory
+They are links, not copies, and every `clankerpod-*` file in that directory
 belongs to the reconcile: the ones no longer wanted are removed (and so are the
-`00-agent-env-*.toml` copies earlier releases wrote), which is how turning a
+`00-clankerpod-*.toml` copies earlier releases wrote), which is how turning a
 component off stops its tools being declared and kept current. It does not
 uninstall what it already put in the volume (`mise uninstall npm:@opencode/cli`
 does). Files of your own in `conf.d` are left alone — including
-`conf.d/agent-env.toml`, if an earlier release seeded you one; delete it when you
+`conf.d/clankerpod.toml`, if an earlier release seeded you one; delete it when you
 no longer want its tools declared. To pin a version, declare the tool yourself in
 `~/.config/mise/config.toml` (`"npm:@opencode/cli" = "2.0.32"`), which takes
 precedence and stops the upgrades for that tool.
@@ -1169,7 +1169,7 @@ precedence and stops the upgrades for that tool.
 The first start on a new volume downloads them, which takes a minute or so, and
 needs the npm registry. If a later start cannot reach it, the tools already in
 the volume are used and the entrypoint logs a warning. If a *first* start cannot,
-OpenCode has nothing to run; `pitchfork logs agent-env-opencode/server` says so,
+OpenCode has nothing to run; `pitchfork logs clankerpod-opencode/server` says so,
 and it retries.
 
 The image's own tools are declared in [`mise/config.toml`](mise/config.toml) and
@@ -1197,7 +1197,7 @@ $ jq --version              # jq-1.7, still there
 ```
 
 `MISE_TOOLS` does the same thing declaratively from your compose file. Heavyweight
-toolchains are still better put in the image with a `FROM ghcr.io/dtinth/agent-env`
+toolchains are still better put in the image with a `FROM ghcr.io/dtinth/clankerpod`
 of your own, so a fresh volume does not have to download them.
 
 #### Shims, and where they stop
@@ -1291,9 +1291,9 @@ fits the window out of the box; pick a different scaling mode in noVNC's own
 settings panel. For a different geometry, change `DESKTOP_RESOLUTION` and
 recreate the container. The
 display's daemons are yours, so restarting it needs no sudo:
-`pitchfork restart agent-env-desktop/xvfb`, then `agent-env-desktop/session` and
-`agent-env-desktop/x11vnc` (under Selkies, the same names under
-`agent-env-desktop-selkies/`, and `selkies`). Set `VNC_PASSWORD` for a second factor in front of the desktop specifically, and
+`pitchfork restart clankerpod-desktop/xvfb`, then `clankerpod-desktop/session` and
+`clankerpod-desktop/x11vnc` (under Selkies, the same names under
+`clankerpod-desktop-selkies/`, and `selkies`). Set `VNC_PASSWORD` for a second factor in front of the desktop specifically, and
 `VNC_VIEW_ONLY=true` for a read-only session.
 
 The VNC server binds loopback only, so a direct VNC client reaches it through
@@ -1335,7 +1335,7 @@ without your keys.
 
 It is the `files` component, so a daemon of *your* supervisor, not the system's:
 it runs as `dev`, writes files as `dev`, shows up in `/pitchfork` as
-`agent-env-files/dufs`, and `pitchfork restart agent-env-files/dufs` needs no
+`clankerpod-files/dufs`, and `pitchfork restart clankerpod-files/dufs` needs no
 sudo. It binds loopback, so the gateway's
 authentication is what stands in front of it.
 
@@ -1350,7 +1350,7 @@ DUFS_ROOT=/srv/shared    # serve something other than /workspace
 DUFS_ARGS='--hidden .git'
 ```
 
-It always lives at `/~env/files`; leave `files` out of `AGENT_ENV_COMPONENTS` to
+It always lives at `/~env/files`; leave `files` out of `CLANKERPOD_COMPONENTS` to
 turn it off.
 
 dufs is installed by mise from `mise/config.toml`, so it is pinned and
@@ -1366,7 +1366,7 @@ machine at it. Forward the display socket over SSH and copy its cookie across:
 ssh -p 2222 -N -L /tmp/.X11-unix/X99:/tmp/.X11-unix/X1 dev@host &
 
 # 2. copy the cookie over, registered against that local number
-cookie=$(ssh -p 2222 dev@host 'agent-env x-cookie' | awk '{print $3}')
+cookie=$(ssh -p 2222 dev@host 'clankerpod x-cookie' | awk '{print $3}')
 xauth add :99 MIT-MAGIC-COOKIE-1 "$cookie"
 
 # 3. run something
@@ -1377,7 +1377,7 @@ It then appears on `/~env/desktop` alongside everything else. Plain X clients wo
 they are; GTK applications generally want a session bus, so run them under
 `dbus-run-session` or just start them inside the container.
 
-`agent-env x-cookie` is there so you do not have to go digging for the cookie.
+`clankerpod x-cookie` is there so you do not have to go digging for the cookie.
 If you would rather forward a TCP port than a socket, set `X_TCP_ENABLE=true`
 and the display listens on `600<N>` — still cookie-protected, but do not publish
 that port.
@@ -1434,7 +1434,7 @@ Chromium needs a large `/dev/shm`: keep `--shm-size=2g` (compose already sets it
   self-updates in between.
 - **Image size is ~3 GB.** Most of it is XFCE, Chromium and a compiler toolchain.
   A deployment without a desktop just leaves `desktop` out of
-  `AGENT_ENV_COMPONENTS`; the packages stay in the image.
+  `CLANKERPOD_COMPONENTS`; the packages stay in the image.
 - **pitchfork's container mode is marked experimental** by its own docs. It has
   behaved correctly here — PID 1, reaping, ordered graceful shutdown — but that
   is the one component whose stability is self-declared as not guaranteed. The
@@ -1449,7 +1449,7 @@ Chromium needs a large `/dev/shm`: keep `--shm-size=2g` (compose already sets it
 ### Building for both architectures
 
 ```bash
-docker buildx build --platform linux/amd64,linux/arm64 -t your-registry/agent-env:latest --push .
+docker buildx build --platform linux/amd64,linux/arm64 -t your-registry/clankerpod:latest --push .
 ```
 
 CI does this on native runners rather than under QEMU — `.github/workflows/docker.yml`
@@ -1501,17 +1501,17 @@ docker-compose.yml                  ports, volumes, health check
 docs/components.md                  the user-facing guide to components
 rootfs/usr/local/bin/entrypoint.sh  validates config, renders the Caddyfile and
                                     the system daemons, then exec's PID 1
-rootfs/usr/local/bin/agent-env      operator helper
-rootfs/opt/agent-env/components/    the built-in components, one directory each
-rootfs/opt/agent-env/mise.d/        tools every environment gets
-rootfs/opt/agent-env/bin/agent-env-components
+rootfs/usr/local/bin/clankerpod      operator helper
+rootfs/opt/clankerpod/components/    the built-in components, one directory each
+rootfs/opt/clankerpod/mise.d/        tools every environment gets
+rootfs/opt/clankerpod/bin/clankerpod-components
                                     the reconciler: enabled set -> routes, index,
-                                    environment, links; also `agent-env component`
-rootfs/opt/agent-env/bin/provision  runs the startup scripts
-rootfs/opt/agent-env/bin/healthcheck, log-forward
+                                    environment, links; also `clankerpod component`
+rootfs/opt/clankerpod/bin/provision  runs the startup scripts
+rootfs/opt/clankerpod/bin/healthcheck, log-forward
                                     the HEALTHCHECK, and the forwarder behind
                                     `docker logs`
-rootfs/opt/agent-env/bin/run-*      one launcher per service, including the
+rootfs/opt/clankerpod/bin/run-*      one launcher per service, including the
                                     dev user's own nested supervisor
 scripts/smoke-test.sh               end-to-end check of a running container
 scripts/smoke-provision.sh          the startup script the smoke test is given
@@ -1520,5 +1520,5 @@ scripts/smoke-provision.sh          the startup script the smoke test is given
 A component that is off is simply not in the enabled set: none of its daemons is
 started, its route is not rendered, and the index does not list it, so disabling
 one means it never starts rather than starting and idling. The system daemons the
-entrypoint renders into `/opt/agent-env/pitchfork/config.toml` follow the same
+entrypoint renders into `/opt/clankerpod/pitchfork/config.toml` follow the same
 rule — `dbus` only with a desktop, `oauth2-proxy` only in an OAuth mode.

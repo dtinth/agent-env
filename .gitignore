@@ -3,7 +3,7 @@
 # What setup.ts generates for a real deployment. compose.example.yaml is the
 # documented example; these are somebody's actual configuration and secrets.
 /compose.yaml
-/agent-env.setup.json
+/clankerpod.setup.json
 /Caddyfile
 /ts-serve.json
 
