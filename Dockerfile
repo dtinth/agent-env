@@ -54,7 +54,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
       xfce4-settings thunar mousepad \
       # web vnc
       novnc websockify \
-      # fonts — Liberation is the desktop's default family (see /etc/fonts/local.conf)
+      # fonts — Liberation is the desktop's default family (see /etc/fonts/local.conf).
+      # fonts-noto-core covers broad Unicode incl. the loopless Noto Sans Thai;
+      # the looped Thai (Noto Sans Thai Looped) is vendored via rootfs instead,
+      # because Debian's 2020 build drops stacked tone marks — see local.conf.
       fonts-liberation fonts-noto-core fonts-noto-color-emoji fonts-dejavu-core \
       # browser on the desktop, and for whatever browser tool you install
       chromium chromium-sandbox \
@@ -245,6 +248,9 @@ COPY rootfs/ /
 RUN set -eux; \
     chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/clankerpod /opt/clankerpod/bin/*; \
     chmod +x /opt/clankerpod/components/opencode/run /opt/clankerpod/components/smb/run; \
+    # Register the vendored font (Noto Sans Thai Looped) in the fontconfig cache
+    # so fc-match resolves it without rebuilding the cache at first use.
+    fc-cache -f; \
     # Where compose `configs:` put the operator's startup scripts.
     install -d -m 755 /etc/clankerpod/provision.d; \
     # Debian's /etc/bash.bashrc is what an interactive non-login shell reads —
